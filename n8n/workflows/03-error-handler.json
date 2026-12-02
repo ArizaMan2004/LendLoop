@@ -1,0 +1,68 @@
+{
+  "name": "LendLoop - 03 Error Handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "error-trigger-3",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const err = $input.first().json;\nreturn [{\n  json: {\n    alert: 'LendLoop n8n workflow execution failed',\n    workflowName: err.workflow?.name || 'unknown',\n    executionId: err.execution?.id || 'unknown',\n    lastNode: err.execution?.lastNodeExecuted || 'unknown',\n    message: err.execution?.error?.message || 'Unknown workflow error',\n    timestamp: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "sanitize-error-3",
+      "name": "Sanitize Error Details",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.N8N_ALERT_WEBHOOK_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ content: `[LendLoop ALERT] Workflow \"${$json.workflowName}\" failed at node \"${$json.lastNode}\" (exec ${$json.executionId}): ${$json.message}` }) }}",
+        "options": {}
+      },
+      "id": "send-alert-3",
+      "name": "Notify Ops Alert Channel",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [720, 300],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Sanitize Error Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sanitize Error Details": {
+      "main": [
+        [
+          {
+            "node": "Notify Ops Alert Channel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
