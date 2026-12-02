@@ -43,7 +43,15 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full bg-stone-50 text-stone-900 font-sans">
+      {/*
+        Browser extensions sometimes inject attributes into <body> before
+        hydration (e.g. `__processed_*`). That is outside the app's control, so
+        suppress the resulting one-level attribute mismatch.
+      */}
+      <body
+        suppressHydrationWarning
+        className="min-h-full bg-stone-50 text-stone-900 font-sans"
+      >
         {/*
           ConvexReactClient generates a random session id at construction time,
           which Cache Components flags during prerender. Isolating the
