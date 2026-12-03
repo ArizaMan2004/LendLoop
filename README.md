@@ -245,9 +245,9 @@ npm run build
 - [ ] n8n Workflow 02 fetches overdue loans, sends reminders, and writes back `sent` status.
 - [ ] Re-running Workflow 02 on the same day does not create duplicate reminder logs (idempotency key `overdue:<loanId>:<YYYY-MM-DD>`).
 - [ ] A forced n8n failure triggers Workflow 03 and posts to `N8N_ALERT_WEBHOOK_URL`.
-- [ ] An invalid HMAC signature returns `401` from `/api/n8n/overdue-loans`.
+- [x] An invalid HMAC signature returns `401` from `/api/n8n/overdue-loans` (verified against the live Convex site: bad signature → `401`, valid signature → `200`).
 
-The n8n items are left unchecked because this environment had no Docker daemon, so the workflows could not be executed here. Their JSON is validated and imports cleanly; the HMAC round-trip is covered by unit tests.
+The remaining n8n items are unchecked because this environment had no Docker daemon, so the workflows could not be executed here. Their JSON is validated and imports cleanly; the HMAC round-trip is covered by unit tests and the endpoint itself was verified live.
 
 ---
 
