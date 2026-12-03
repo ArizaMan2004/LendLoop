@@ -106,6 +106,8 @@ export function DashboardView() {
   const respondToRequest = useMutation(api.loans.respondToRequest);
   const markReturned = useMutation(api.loans.markReturned);
   const setTrustedLender = useMutation(api.users.setTrustedLender);
+  const setUserRole = useMutation(api.users.setUserRole);
+  const setUserDisabled = useMutation(api.users.setUserDisabled);
 
   const ready = Boolean(me);
 
@@ -275,7 +277,7 @@ export function DashboardView() {
               className="h-4 w-4 animate-spin text-amber-300"
               strokeWidth={2}
             />
-            {synced ? t("dash.syncing") : t("dash.syncing")}
+            {t("dash.syncing")}
           </div>
         ) : (
           <>
@@ -523,11 +525,28 @@ export function DashboardView() {
                 <AdminPanel
                   users={adminUsers}
                   loans={adminLoans}
+                  currentUserId={me?._id ?? ""}
                   onToggleTrusted={(member) =>
                     runAction(() =>
                       setTrustedLender({
                         userId: member._id,
                         trustedLender: !member.trustedLender,
+                      }),
+                    )
+                  }
+                  onToggleRole={(member) =>
+                    runAction(() =>
+                      setUserRole({
+                        userId: member._id,
+                        role: member.role === "admin" ? "user" : "admin",
+                      }),
+                    )
+                  }
+                  onToggleDisabled={(member) =>
+                    runAction(() =>
+                      setUserDisabled({
+                        userId: member._id,
+                        disabled: !member.disabled,
                       }),
                     )
                   }

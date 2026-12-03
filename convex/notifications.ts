@@ -21,7 +21,6 @@ export const dispatchLoanEvent = internalAction({
     startDate: v.string(),
     endDate: v.string(),
     recipientName: v.string(),
-    recipientUserId: v.string(),
   },
   handler: async (ctx, args) => {
     const webhookUrl = process.env.N8N_REQUEST_WEBHOOK_URL;

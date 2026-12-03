@@ -55,10 +55,50 @@ export function canPerformAdminAction(actor: Pick<ActorRef, "role">): boolean {
   return actor.role === "admin";
 }
 
+interface UserManagementTarget {
+  _id: string;
+  role: UserRole;
+  disabled?: boolean;
+}
+
+export function canChangeUserRole(
+  actor: ActorRef,
+  target: UserManagementTarget,
+  adminCount: number,
+): { allowed: boolean; reason?: string } {
+  if (actor.role !== "admin") {
+    return { allowed: false, reason: "Admin role required." };
+  }
+  if (actor._id === target._id) {
+    return { allowed: false, reason: "You cannot change your own role." };
+  }
+  if (target.role === "admin" && adminCount <= 1) {
+    return { allowed: false, reason: "At least one admin must remain." };
+  }
+  return { allowed: true };
+}
+
+export function canDisableUser(
+  actor: ActorRef,
+  target: UserManagementTarget,
+  adminCount: number,
+): { allowed: boolean; reason?: string } {
+  if (actor.role !== "admin") {
+    return { allowed: false, reason: "Admin role required." };
+  }
+  if (actor._id === target._id) {
+    return { allowed: false, reason: "You cannot disable your own account." };
+  }
+  if (target.role === "admin" && adminCount <= 1) {
+    return { allowed: false, reason: "At least one admin must remain." };
+  }
+  return { allowed: true };
+}
+
 const YMD_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
- * Validates YYYY-MM-DD calendar format and ensures startDate <= endDate.
+ * Validates YYYY-MM-DD calendar format and requires endDate to be after startDate.
  */
 export function isValidDateRange(startDate: string, endDate: string): boolean {
   if (!YMD_PATTERN.test(startDate) || !YMD_PATTERN.test(endDate)) {
@@ -75,5 +115,5 @@ export function isValidDateRange(startDate: string, endDate: string): boolean {
   ) {
     return false;
   }
-  return startDate <= endDate;
+  return startDate < endDate;
 }

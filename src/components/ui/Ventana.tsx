@@ -9,10 +9,6 @@ interface VentanaProps {
   actions?: ReactNode;
 }
 
-/**
- * Application-window chrome (three dots + centred route label) used by every
- * product preview so the landing page reads like a real interface.
- */
 export function Ventana({
   title,
   children,

@@ -16,10 +16,6 @@ export const SPRING_TRANSITION: Transition = {
   mass: 0.8,
 };
 
-/* -------------------------------------------------------------------------- */
-/*  Surfaces                                                                   */
-/* -------------------------------------------------------------------------- */
-
 type GlassCardProps = HTMLMotionProps<"div"> & {
   alive?: boolean;
 };
@@ -36,10 +32,6 @@ export function GlassCard({
     />
   );
 }
-
-/* -------------------------------------------------------------------------- */
-/*  Buttons                                                                    */
-/* -------------------------------------------------------------------------- */
 
 export function SpringButton({
   className,
@@ -63,10 +55,6 @@ export function SpringButton({
   );
 }
 
-/* -------------------------------------------------------------------------- */
-/*  Scroll reveals                                                             */
-/* -------------------------------------------------------------------------- */
-
 interface RevealProps extends HTMLMotionProps<"div"> {
   delay?: number;
 }
@@ -85,10 +73,6 @@ export function Reveal({ className, delay = 0, children, ...props }: RevealProps
     </motion.div>
   );
 }
-
-/* -------------------------------------------------------------------------- */
-/*  Staggered entrances                                                        */
-/* -------------------------------------------------------------------------- */
 
 export const staggerContainer: Variants = {
   hidden: {},
@@ -131,10 +115,6 @@ export function StaggerItem({
     </motion.div>
   );
 }
-
-/* -------------------------------------------------------------------------- */
-/*  iOS segmented control                                                      */
-/* -------------------------------------------------------------------------- */
 
 export interface SegmentedOption<T extends string> {
   id: T;
@@ -204,10 +184,6 @@ export function SegmentedTabs<T extends string>({
     </div>
   );
 }
-
-/* -------------------------------------------------------------------------- */
-/*  Glass modal                                                                */
-/* -------------------------------------------------------------------------- */
 
 interface GlassModalProps {
   open: boolean;

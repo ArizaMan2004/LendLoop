@@ -53,6 +53,7 @@ export interface NeighborhoodUser {
 
 export interface AdminUser extends NeighborhoodUser {
   email: string;
+  disabled: boolean;
   listingCount: number;
   createdAt: number;
 }

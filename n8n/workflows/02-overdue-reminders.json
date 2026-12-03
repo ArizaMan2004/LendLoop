@@ -20,7 +20,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const crypto = require('crypto');\nconst secret = process.env.N8N_WEBHOOK_SECRET || '';\nif (!secret) {\n  throw new Error('N8N_WEBHOOK_SECRET is not configured');\n}\nconst timestamp = String(Date.now());\nconst sigHex = crypto\n  .createHmac('sha256', secret)\n  .update(`${timestamp}.GET./api/n8n/overdue-loans`)\n  .digest('hex');\nreturn [{\n  json: {\n    timestamp,\n    signature: `sha256=${sigHex}`\n  }\n}];"
+        "jsCode": "const crypto = require('crypto');\nconst secret = process.env.N8N_WEBHOOK_SECRET;\nif (!secret) {\n  throw new Error('N8N_WEBHOOK_SECRET is not configured');\n}\nconst timestamp = String(Date.now());\nconst sigHex = crypto\n  .createHmac('sha256', secret)\n  .update(`${timestamp}.GET./api/n8n/overdue-loans`)\n  .digest('hex');\nreturn [{\n  json: {\n    timestamp,\n    signature: `sha256=${sigHex}`\n  }\n}];"
       },
       "id": "sign-get-2",
       "name": "Sign Overdue Query",
@@ -86,7 +86,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const crypto = require('crypto');\nconst secret = process.env.N8N_WEBHOOK_SECRET || '';\nconst item = $('Prepare Overdue Items').item.json;\nconst payload = {\n  loanId: item.loanId,\n  reminderKey: item.reminderKey,\n  status: 'sent',\n  channel: 'n8n-overdue-cron',\n  summary: 'Reminder sent'\n};\nconst rawBody = JSON.stringify(payload);\nconst timestamp = String(Date.now());\nconst sigHex = crypto\n  .createHmac('sha256', secret)\n  .update(`${timestamp}.${rawBody}`)\n  .digest('hex');\nreturn [{\n  json: {\n    rawBody,\n    timestamp,\n    signature: `sha256=${sigHex}`\n  }\n}];"
+        "jsCode": "const crypto = require('crypto');\nconst secret = process.env.N8N_WEBHOOK_SECRET;\nconst item = $('Prepare Overdue Items').item.json;\nconst payload = {\n  loanId: item.loanId,\n  reminderKey: item.reminderKey,\n  status: 'sent',\n  channel: 'n8n-overdue-cron',\n  summary: 'Reminder sent'\n};\nconst rawBody = JSON.stringify(payload);\nconst timestamp = String(Date.now());\nconst sigHex = crypto\n  .createHmac('sha256', secret)\n  .update(`${timestamp}.${rawBody}`)\n  .digest('hex');\nreturn [{\n  json: {\n    rawBody,\n    timestamp,\n    signature: `sha256=${sigHex}`\n  }\n}];"
       },
       "id": "sign-writeback-2",
       "name": "Sign Idempotent Write-Back",

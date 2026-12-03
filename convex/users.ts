@@ -1,6 +1,12 @@
 import { ConvexError, v } from "convex/values";
-import { internalMutation, mutation, query } from "./_generated/server";
-import { getAuthenticatedUser, requireAdmin } from "./lib/auth";
+import {
+  internalMutation,
+  mutation,
+  query,
+  type MutationCtx,
+} from "./_generated/server";
+import { requireAdmin, requireUser } from "./lib/auth";
+import { canChangeUserRole, canDisableUser } from "./lib/rbac";
 
 function parseAdminEmails(): Set<string> {
   const raw = process.env.ADMIN_EMAILS ?? "";
@@ -38,6 +44,11 @@ export const syncCurrentUser = mutation({
       .unique();
 
     if (existing) {
+      if (existing.disabled) {
+        throw new ConvexError(
+          "This account has been disabled by an administrator.",
+        );
+      }
       const nextRole = isEnvAdmin ? "admin" : existing.role;
       if (
         existing.name !== name ||
@@ -68,10 +79,7 @@ export const syncCurrentUser = mutation({
 export const me = query({
   args: {},
   handler: async (ctx) => {
-    const user = await getAuthenticatedUser(ctx);
-    if (!user) {
-      return null;
-    }
+    const user = await requireUser(ctx);
     return {
       _id: user._id,
       name: user.name,
@@ -102,6 +110,7 @@ export const listUsersForAdmin = query({
       email: u.email,
       role: u.role,
       trustedLender: u.trustedLender,
+      disabled: u.disabled ?? false,
       listingCount: listingCountByOwner.get(u._id) ?? 0,
       createdAt: u.createdAt,
     }));
@@ -121,6 +130,121 @@ export const setTrustedLender = mutation({
     }
     await ctx.db.patch(args.userId, { trustedLender: args.trustedLender });
     return { ok: true };
+  },
+});
+
+async function countAdmins(ctx: MutationCtx): Promise<number> {
+  const admins = await ctx.db
+    .query("users")
+    .filter((q) => q.eq(q.field("role"), "admin"))
+    .collect();
+  return admins.length;
+}
+
+export const setUserRole = mutation({
+  args: {
+    userId: v.id("users"),
+    role: v.union(v.literal("user"), v.literal("admin")),
+  },
+  handler: async (ctx, args) => {
+    const actor = await requireAdmin(ctx);
+    const target = await ctx.db.get(args.userId);
+    if (!target) {
+      throw new ConvexError("User not found.");
+    }
+    if (target.role === args.role) {
+      return { ok: true, role: target.role };
+    }
+    if (target.disabled) {
+      throw new ConvexError(
+        "Enable the account before changing its role.",
+      );
+    }
+
+    const permission = canChangeUserRole(actor, target, await countAdmins(ctx));
+    if (!permission.allowed) {
+      throw new ConvexError(permission.reason ?? "Forbidden.");
+    }
+
+    if (args.role === "user" && parseAdminEmails().has(target.email)) {
+      throw new ConvexError(
+        "This admin is granted by ADMIN_EMAILS. Remove the address there instead.",
+      );
+    }
+
+    await ctx.db.patch(args.userId, { role: args.role });
+    return { ok: true, role: args.role };
+  },
+});
+
+export const setUserDisabled = mutation({
+  args: {
+    userId: v.id("users"),
+    disabled: v.boolean(),
+  },
+  handler: async (ctx, args) => {
+    const actor = await requireAdmin(ctx);
+    const target = await ctx.db.get(args.userId);
+    if (!target) {
+      throw new ConvexError("User not found.");
+    }
+
+    const now = Date.now();
+    if (args.disabled) {
+      const permission = canDisableUser(actor, target, await countAdmins(ctx));
+      if (!permission.allowed) {
+        throw new ConvexError(permission.reason ?? "Forbidden.");
+      }
+
+      const [lending, borrowing] = await Promise.all([
+        ctx.db
+          .query("loans")
+          .withIndex("by_lender", (q) => q.eq("lenderId", target._id))
+          .collect(),
+        ctx.db
+          .query("loans")
+          .withIndex("by_borrower", (q) => q.eq("borrowerId", target._id))
+          .collect(),
+      ]);
+      const approved = [...lending, ...borrowing].filter(
+        (loan) => loan.status === "approved",
+      );
+      if (approved.length > 0) {
+        throw new ConvexError(
+          "Resolve this member's approved loans before disabling the account.",
+        );
+      }
+
+      for (const loan of [...lending, ...borrowing]) {
+        if (loan.status !== "pending") {
+          continue;
+        }
+        await ctx.db.patch(loan._id, { status: "declined", updatedAt: now });
+      }
+
+      const tools = await ctx.db
+        .query("tools")
+        .withIndex("by_owner", (q) => q.eq("ownerId", target._id))
+        .collect();
+      for (const tool of tools) {
+        if (tool.isAvailable) {
+          await ctx.db.patch(tool._id, { isAvailable: false, updatedAt: now });
+        }
+      }
+    } else {
+      const tools = await ctx.db
+        .query("tools")
+        .withIndex("by_owner", (q) => q.eq("ownerId", target._id))
+        .collect();
+      for (const tool of tools) {
+        if (!tool.isAvailable) {
+          await ctx.db.patch(tool._id, { isAvailable: true, updatedAt: now });
+        }
+      }
+    }
+
+    await ctx.db.patch(args.userId, { disabled: args.disabled });
+    return { ok: true, disabled: args.disabled };
   },
 });
 

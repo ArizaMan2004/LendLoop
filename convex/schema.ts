@@ -36,6 +36,7 @@ export default defineSchema({
     email: v.string(),
     role: v.union(v.literal("user"), v.literal("admin")),
     trustedLender: v.boolean(),
+    disabled: v.optional(v.boolean()),
     createdAt: v.number(),
   })
     .index("by_token", ["tokenIdentifier"])

@@ -7,7 +7,7 @@ import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { GlassModal, SpringButton } from "@/components/motion/Primitives";
 import { useI18n } from "@/components/providers/I18nProvider";
-import { defaultDateOffset } from "@/lib/format";
+import { defaultDateOffset, nextDayYmd } from "@/lib/format";
 
 interface BorrowRequestModalProps {
   tool: {
@@ -96,7 +96,13 @@ export function BorrowRequestModal({
               type="date"
               required
               value={startDate}
-              onChange={(event) => setStartDate(event.target.value)}
+              onChange={(event) => {
+                const next = event.target.value;
+                setStartDate(next);
+                if (endDate <= next) {
+                  setEndDate(nextDayYmd(next));
+                }
+              }}
               className={fieldClass}
             />
           </div>
@@ -112,7 +118,7 @@ export function BorrowRequestModal({
               id="borrow-end"
               type="date"
               required
-              min={startDate}
+              min={nextDayYmd(startDate)}
               value={endDate}
               onChange={(event) => setEndDate(event.target.value)}
               className={fieldClass}

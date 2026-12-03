@@ -1,6 +1,6 @@
 /**
- * Flat, typed dictionary so a missing Spanish key fails at compile time.
- * Keys are intentionally namespaced by surface (§ landing, dashboard, auth…).
+ * Typed EN/ES dictionaries. `en` defines `TranslationKey`, so a key missing
+ * from `es` fails to compile.
  */
 export const en = {
   "common.tagline": "Borrow what you need. Lend what you don't.",
@@ -189,6 +189,15 @@ export const en = {
   "admin.roleAdmin": "Admin",
   "admin.trustedLender": "Trusted lender",
   "admin.markTrusted": "Mark as trusted",
+  "admin.status": "Status",
+  "admin.actions": "Actions",
+  "admin.active": "Active",
+  "admin.disabled": "Disabled",
+  "admin.makeAdmin": "Make admin",
+  "admin.demote": "Demote",
+  "admin.disable": "Disable",
+  "admin.enable": "Enable",
+  "admin.you": "You",
   "admin.loansTitle": "All loans",
   "admin.loansSubtitle": "Every request across the neighborhood.",
   "admin.loansEmpty": "No loans recorded yet.",
@@ -601,6 +610,15 @@ export const es: Record<TranslationKey, string> = {
   "admin.roleAdmin": "Admin",
   "admin.trustedLender": "Prestador de confianza",
   "admin.markTrusted": "Marcar como de confianza",
+  "admin.status": "Estado",
+  "admin.actions": "Acciones",
+  "admin.active": "Activo",
+  "admin.disabled": "Deshabilitado",
+  "admin.makeAdmin": "Hacer admin",
+  "admin.demote": "Quitar admin",
+  "admin.disable": "Deshabilitar",
+  "admin.enable": "Habilitar",
+  "admin.you": "Tú",
   "admin.loansTitle": "Todos los préstamos",
   "admin.loansSubtitle": "Todas las solicitudes del vecindario.",
   "admin.loansEmpty": "Aún no hay préstamos registrados.",

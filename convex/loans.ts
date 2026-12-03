@@ -119,7 +119,6 @@ export const requestBorrow = mutation({
       startDate: args.startDate,
       endDate: args.endDate,
       recipientName: owner?.name ?? "Neighbor",
-      recipientUserId: tool.ownerId,
     });
 
     return loanId;
@@ -176,7 +175,6 @@ export const respondToRequest = mutation({
       startDate: loan.startDate,
       endDate: loan.endDate,
       recipientName: borrower?.name ?? "Neighbor",
-      recipientUserId: loan.borrowerId,
     });
 
     return { ok: true, status: nextStatus };
@@ -225,7 +223,6 @@ export const markReturned = mutation({
       startDate: loan.startDate,
       endDate: loan.endDate,
       recipientName: borrower?.name ?? "Neighbor",
-      recipientUserId: loan.borrowerId,
     });
 
     return { ok: true };
@@ -287,12 +284,15 @@ export const getOverdueLoansInternal = internalQuery({
         ctx.db.get(loan.toolId),
         ctx.db.get(loan.borrowerId),
       ]);
+      // Skip listings an admin removed while the loan was still open.
+      if (!tool) {
+        continue;
+      }
       results.push({
         loanId: loan._id,
-        toolName: tool?.name ?? "Tool",
+        toolName: tool.name,
         endDate: loan.endDate,
         borrowerName: borrower?.name ?? "Neighbor",
-        borrowerId: loan.borrowerId,
       });
     }
     return results;

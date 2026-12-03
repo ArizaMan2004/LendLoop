@@ -67,6 +67,17 @@ describe("HMAC signing & verification", () => {
     expect(res.reason).toContain("replay window");
   });
 
+  it("rejects requests when the signing secret is missing", async () => {
+    const res = await verifySignedRequest({
+      secret: "",
+      signatureHeader: "sha256=abcd",
+      timestampHeader: String(Date.now()),
+      body: "{}",
+    });
+    expect(res.ok).toBe(false);
+    expect(res.reason).toContain("not configured");
+  });
+
   it("performs constant-time hex comparison safely", () => {
     expect(timingSafeEqualHex("sha256=AbCd", "sha256=abcd")).toBe(true);
     expect(timingSafeEqualHex("sha256=abcd", "sha256=abce")).toBe(false);
@@ -81,7 +92,7 @@ describe("Idempotency & data minimization", () => {
     );
   });
 
-  it("strips extra properties in webhook payloads", () => {
+  it("strips extra properties and internal ids from webhook payloads", () => {
     const extraInput = {
       eventId: "evt_1",
       eventType: "loan.approved" as const,
@@ -102,11 +113,12 @@ describe("Idempotency & data minimization", () => {
       "eventType",
       "loanId",
       "recipientName",
-      "recipientUserId",
       "startDate",
       "status",
       "toolName",
     ]);
+    expect(minimized).not.toHaveProperty("recipientUserId");
+    expect(minimized).not.toHaveProperty("email");
   });
 
   it("formats relative automation activity strings", () => {

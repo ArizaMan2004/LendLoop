@@ -170,7 +170,12 @@ export const remove = mutation({
       .query("loans")
       .withIndex("by_tool", (q) => q.eq("toolId", args.toolId))
       .collect();
-    if (existingLoans.some((loan) => loan.status === "approved")) {
+    const hasActiveLoan = existingLoans.some(
+      (loan) => loan.status === "approved",
+    );
+    // Owners cannot delete a listing mid-loan. Admins can remove any listing;
+    // the approved loan stays visible as "Removed tool" so it can still be closed.
+    if (hasActiveLoan && currentUser.role !== "admin") {
       throw new ConvexError("Cannot remove a tool with an active approved loan.");
     }
 
@@ -195,7 +200,6 @@ export const remove = mutation({
             startDate: loan.startDate,
             endDate: loan.endDate,
             recipientName: borrower?.name ?? "Neighbor",
-            recipientUserId: loan.borrowerId,
           },
         );
       }

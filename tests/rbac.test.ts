@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  canChangeUserRole,
+  canDisableUser,
   canEditTool,
   canMarkLoanReturned,
   canPerformAdminAction,
@@ -53,9 +55,30 @@ describe("LendLoop RBAC policy guards", () => {
     expect(canPerformAdminAction(userA)).toBe(false);
   });
 
-  it("validates YYYY-MM-DD date ranges", () => {
+  it("guards role changes against self-demotion and an adminless system", () => {
+    expect(canChangeUserRole(userB, userA, 2).allowed).toBe(false);
+    expect(canChangeUserRole(admin, admin, 2).allowed).toBe(false);
+
+    const otherAdmin = { _id: "user_admin_2", role: "admin" as const };
+    expect(canChangeUserRole(admin, otherAdmin, 1).allowed).toBe(false);
+    expect(canChangeUserRole(admin, otherAdmin, 2).allowed).toBe(true);
+    expect(canChangeUserRole(admin, userA, 1).allowed).toBe(true);
+  });
+
+  it("guards disabling against self-lockout and an adminless system", () => {
+    expect(canDisableUser(userB, userA, 2).allowed).toBe(false);
+    expect(canDisableUser(admin, admin, 2).allowed).toBe(false);
+
+    const otherAdmin = { _id: "user_admin_2", role: "admin" as const };
+    expect(canDisableUser(admin, otherAdmin, 1).allowed).toBe(false);
+    expect(canDisableUser(admin, otherAdmin, 2).allowed).toBe(true);
+    expect(canDisableUser(admin, userA, 1).allowed).toBe(true);
+  });
+
+  it("validates YYYY-MM-DD date ranges and requires an end after the start", () => {
     expect(isValidDateRange("2026-12-01", "2026-12-05")).toBe(true);
     expect(isValidDateRange("2026-12-05", "2026-12-01")).toBe(false);
+    expect(isValidDateRange("2026-12-05", "2026-12-05")).toBe(false);
     expect(isValidDateRange("2026-02-30", "2026-03-02")).toBe(false);
     expect(isValidDateRange("12/01/2026", "12/05/2026")).toBe(false);
   });

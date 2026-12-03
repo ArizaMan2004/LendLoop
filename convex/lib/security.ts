@@ -99,7 +99,7 @@ export function buildReminderIdempotencyKey(loanId: string, dateYmd: string): st
   return `overdue:${loanId}:${dateYmd}`;
 }
 
-export interface MinimizedNotificationInput {
+export interface MinimizedNotificationPayload {
   eventId: string;
   eventType: "loan.requested" | "loan.approved" | "loan.declined" | "loan.returned";
   loanId: string;
@@ -108,15 +108,15 @@ export interface MinimizedNotificationInput {
   startDate: string;
   endDate: string;
   recipientName: string;
-  recipientUserId: string;
 }
 
 /**
- * Strips all sensitive/unrelated fields before sending data across the n8n webhook boundary.
+ * Strips sensitive/unrelated fields before sending data across the n8n webhook boundary.
+ * The internal Convex user id stays inside the deployment; n8n only needs a display name.
  */
 export function buildMinimizedNotificationPayload(
-  input: MinimizedNotificationInput,
-): MinimizedNotificationInput {
+  input: MinimizedNotificationPayload,
+): MinimizedNotificationPayload {
   return {
     eventId: input.eventId,
     eventType: input.eventType,
@@ -126,6 +126,5 @@ export function buildMinimizedNotificationPayload(
     startDate: input.startDate,
     endDate: input.endDate,
     recipientName: input.recipientName,
-    recipientUserId: input.recipientUserId,
   };
 }

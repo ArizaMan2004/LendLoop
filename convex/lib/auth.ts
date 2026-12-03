@@ -30,6 +30,9 @@ export async function requireUser(
   if (!user) {
     throw new ConvexError("User profile is not synced yet. Please retry.");
   }
+  if (user.disabled) {
+    throw new ConvexError("This account has been disabled by an administrator.");
+  }
   return user;
 }
 
