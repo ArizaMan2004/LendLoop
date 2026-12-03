@@ -1,17 +1,24 @@
 "use client";
 
 import { useAuth, useSignUp } from "@clerk/nextjs";
+import { motion } from "framer-motion";
 import {
   AlertCircle,
+  Check,
   CheckCircle2,
   Eye,
   EyeOff,
   Loader2,
+  X,
 } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
+import { SPRING_TRANSITION } from "@/components/motion/Primitives";
 import { useI18n } from "@/components/providers/I18nProvider";
+import { cn } from "@/lib/utils";
+
+const fieldClass =
+  "h-11 w-full rounded-xl border border-white/10 bg-white/[0.04] px-3 text-sm text-white placeholder:text-slate-500 outline-none transition focus:border-amber-400/50 focus:bg-white/[0.06]";
 
 function clerkErrorMessage(error: unknown, fallback: string): string {
   if (error && typeof error === "object") {
@@ -21,6 +28,64 @@ function clerkErrorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
+function StepIndicator({ current }: { current: 1 | 2 }) {
+  const { t } = useI18n();
+  const steps = [
+    { id: 1, label: t("auth.stepDetails") },
+    { id: 2, label: t("auth.stepVerify") },
+  ];
+
+  return (
+    <div
+      className="mb-5"
+      role="group"
+      aria-label={t("auth.stepProgress", { current, total: 2 })}
+    >
+      <div className="flex items-center justify-between gap-2">
+        {steps.map((step) => {
+          const done = step.id < current;
+          const active = step.id === current;
+          return (
+            <span
+              key={step.id}
+              className={cn(
+                "inline-flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.12em]",
+                active || done ? "text-amber-200" : "text-slate-500",
+              )}
+            >
+              <span
+                className={cn(
+                  "inline-flex size-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold",
+                  done
+                    ? "bg-emerald-400 text-[#0a0a0a]"
+                    : active
+                      ? "fondo-degradado"
+                      : "border border-white/15 text-slate-500",
+                )}
+              >
+                {done ? (
+                  <Check className="h-3 w-3" strokeWidth={3} />
+                ) : (
+                  step.id
+                )}
+              </span>
+              {step.label}
+            </span>
+          );
+        })}
+      </div>
+      <div className="mt-2 h-1 overflow-hidden rounded-full bg-white/[0.06]">
+        <motion.div
+          className="h-full rounded-full bg-gradient-to-r from-amber-400 to-orange-400"
+          initial={false}
+          animate={{ width: current === 1 ? "50%" : "100%" }}
+          transition={SPRING_TRANSITION}
+        />
+      </div>
+    </div>
+  );
+}
+
 export function RegisterPanel() {
   const { t } = useI18n();
   const router = useRouter();
@@ -28,14 +93,21 @@ export function RegisterPanel() {
   const { signUp } = useSignUp();
 
   const [step, setStep] = useState<"form" | "verify">("form");
-  const [email, setEmail] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
   const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [code, setCode] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  const passwordsMatch =
+    confirmPassword.length > 0 && password === confirmPassword;
 
   useEffect(() => {
     if (isSignedIn) {
@@ -52,13 +124,22 @@ export function RegisterPanel() {
       setError(clerkErrorMessage(finalized.error, t("auth.genericError")));
       return false;
     }
-    router.replace("/dashboard");
+    // A full navigation guarantees the freshly minted Clerk session cookie is
+    // sent with the request to the protected route.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- the proxy must receive Clerk's new session cookie.
+    window.location.assign("/dashboard");
     return true;
   }
 
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!isLoaded || !signUp || submitting) {
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      // The inline "passwords do not match" hint already carries the message.
+      document.getElementById("sign-up-confirm-password")?.focus();
       return;
     }
 
@@ -70,6 +151,8 @@ export function RegisterPanel() {
       const created = await signUp.create({
         emailAddress: email.trim(),
         username: username.trim(),
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
         password,
       });
 
@@ -161,6 +244,7 @@ export function RegisterPanel() {
     setStep("form");
     setCode("");
     setPassword("");
+    setConfirmPassword("");
     setError(null);
     setNotice(null);
   }
@@ -168,6 +252,8 @@ export function RegisterPanel() {
   if (step === "verify") {
     return (
       <div>
+        <StepIndicator current={2} />
+
         <form onSubmit={handleVerify} className="space-y-4">
           <div className="rounded-xl border border-emerald-400/20 bg-emerald-400/10 px-3 py-2.5 text-xs text-emerald-200">
             <p className="font-medium text-emerald-100">
@@ -239,40 +325,55 @@ export function RegisterPanel() {
             </button>
           </div>
         </form>
-
-        <p className="mt-6 text-center text-xs text-slate-500">
-          {t("auth.haveAccount")}{" "}
-          <Link
-            href="/sign-in"
-            className="font-medium text-amber-300 transition-colors hover:text-amber-200"
-          >
-            {t("auth.signInLink")}
-          </Link>
-        </p>
       </div>
     );
   }
 
   return (
     <div>
+      <StepIndicator current={1} />
+
       <form onSubmit={handleCreate} className="space-y-4">
-        <div>
-          <label
-            htmlFor="sign-up-email"
-            className="block text-xs font-medium text-slate-300"
-          >
-            {t("auth.email")}
-          </label>
-          <input
-            id="sign-up-email"
-            type="email"
-            required
-            autoComplete="email"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            placeholder={t("auth.emailPlaceholder")}
-            className="mt-1.5 h-11 w-full rounded-xl border border-white/10 bg-white/[0.04] px-3 text-sm text-white placeholder:text-slate-500 outline-none transition focus:border-amber-400/50 focus:bg-white/[0.06]"
-          />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <label
+              htmlFor="sign-up-first-name"
+              className="block text-xs font-medium text-slate-300"
+            >
+              {t("auth.firstName")}
+            </label>
+            <input
+              id="sign-up-first-name"
+              type="text"
+              required
+              maxLength={50}
+              autoComplete="given-name"
+              value={firstName}
+              onChange={(event) => setFirstName(event.target.value)}
+              placeholder={t("auth.firstNamePlaceholder")}
+              className={cn("mt-1.5", fieldClass)}
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="sign-up-last-name"
+              className="block text-xs font-medium text-slate-300"
+            >
+              {t("auth.lastName")}
+            </label>
+            <input
+              id="sign-up-last-name"
+              type="text"
+              required
+              maxLength={50}
+              autoComplete="family-name"
+              value={lastName}
+              onChange={(event) => setLastName(event.target.value)}
+              placeholder={t("auth.lastNamePlaceholder")}
+              className={cn("mt-1.5", fieldClass)}
+            />
+          </div>
         </div>
 
         <div>
@@ -293,7 +394,7 @@ export function RegisterPanel() {
             value={username}
             onChange={(event) => setUsername(event.target.value)}
             placeholder={t("auth.usernamePlaceholder")}
-            className="mt-1.5 h-11 w-full rounded-xl border border-white/10 bg-white/[0.04] px-3 text-sm text-white placeholder:text-slate-500 outline-none transition focus:border-amber-400/50 focus:bg-white/[0.06]"
+            className={cn("mt-1.5", fieldClass)}
           />
           <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
             {t("auth.usernameHint")}
@@ -302,39 +403,125 @@ export function RegisterPanel() {
 
         <div>
           <label
-            htmlFor="sign-up-password"
+            htmlFor="sign-up-email"
             className="block text-xs font-medium text-slate-300"
           >
-            {t("auth.password")}
+            {t("auth.email")}
           </label>
-          <div className="relative mt-1.5">
-            <input
-              id="sign-up-password"
-              type={showPassword ? "text" : "password"}
-              required
-              minLength={8}
-              autoComplete="new-password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              placeholder={t("auth.passwordPlaceholder")}
-              className="h-11 w-full rounded-xl border border-white/10 bg-white/[0.04] pl-3 pr-10 text-sm text-white placeholder:text-slate-500 outline-none transition focus:border-amber-400/50 focus:bg-white/[0.06]"
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword((value) => !value)}
-              aria-label={
-                showPassword ? t("auth.hidePassword") : t("auth.showPassword")
-              }
-              className="absolute right-2 top-1/2 inline-flex size-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-white/[0.05] hover:text-slate-200"
+          <input
+            id="sign-up-email"
+            type="email"
+            required
+            autoComplete="email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            placeholder={t("auth.emailPlaceholder")}
+            className={cn("mt-1.5", fieldClass)}
+          />
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <label
+              htmlFor="sign-up-password"
+              className="block text-xs font-medium text-slate-300"
             >
-              {showPassword ? (
-                <EyeOff className="h-4 w-4" strokeWidth={1.75} />
-              ) : (
-                <Eye className="h-4 w-4" strokeWidth={1.75} />
-              )}
-            </button>
+              {t("auth.password")}
+            </label>
+            <div className="relative mt-1.5">
+              <input
+                id="sign-up-password"
+                type={showPassword ? "text" : "password"}
+                required
+                minLength={8}
+                autoComplete="new-password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                placeholder={t("auth.passwordPlaceholder")}
+                className={cn(fieldClass, "pr-10")}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((value) => !value)}
+                aria-label={
+                  showPassword ? t("auth.hidePassword") : t("auth.showPassword")
+                }
+                className="absolute right-2 top-1/2 inline-flex size-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-white/[0.05] hover:text-slate-200"
+              >
+                {showPassword ? (
+                  <EyeOff className="h-4 w-4" strokeWidth={1.75} />
+                ) : (
+                  <Eye className="h-4 w-4" strokeWidth={1.75} />
+                )}
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="sign-up-confirm-password"
+              className="block text-xs font-medium text-slate-300"
+            >
+              {t("auth.confirmPassword")}
+            </label>
+            <div className="relative mt-1.5">
+              <input
+                id="sign-up-confirm-password"
+                type={showConfirmPassword ? "text" : "password"}
+                required
+                minLength={8}
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(event) => setConfirmPassword(event.target.value)}
+                placeholder={t("auth.confirmPasswordPlaceholder")}
+                className={cn(
+                  fieldClass,
+                  "pr-10",
+                  confirmPassword.length > 0 &&
+                    (passwordsMatch
+                      ? "border-emerald-400/40"
+                      : "border-rose-400/40"),
+                )}
+              />
+              <button
+                type="button"
+                onClick={() => setShowConfirmPassword((value) => !value)}
+                aria-label={
+                  showConfirmPassword
+                    ? t("auth.hidePassword")
+                    : t("auth.showPassword")
+                }
+                className="absolute right-2 top-1/2 inline-flex size-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-white/[0.05] hover:text-slate-200"
+              >
+                {showConfirmPassword ? (
+                  <EyeOff className="h-4 w-4" strokeWidth={1.75} />
+                ) : (
+                  <Eye className="h-4 w-4" strokeWidth={1.75} />
+                )}
+              </button>
+            </div>
           </div>
         </div>
+
+        {confirmPassword.length > 0 ? (
+          <p
+            className={cn(
+              "flex items-center gap-1.5 text-[11px]",
+              passwordsMatch ? "text-emerald-300" : "text-rose-300",
+            )}
+          >
+            {passwordsMatch ? (
+              <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={2} />
+            ) : (
+              <X className="h-3.5 w-3.5" strokeWidth={2.5} />
+            )}
+            {passwordsMatch
+              ? t("auth.passwordMatch")
+              : t("auth.passwordMismatch")}
+          </p>
+        ) : (
+          <p className="text-[11px] text-slate-500">{t("auth.passwordHint")}</p>
+        )}
 
         {error && (
           <div className="flex items-start gap-2 rounded-xl border border-rose-400/20 bg-rose-400/10 px-3 py-2.5 text-xs text-rose-200">
@@ -373,16 +560,6 @@ export function RegisterPanel() {
               : t("auth.checking")}
         </button>
       </form>
-
-      <p className="mt-6 text-center text-xs text-slate-500">
-        {t("auth.haveAccount")}{" "}
-        <Link
-          href="/sign-in"
-          className="font-medium text-amber-300 transition-colors hover:text-amber-200"
-        >
-          {t("auth.signInLink")}
-        </Link>
-      </p>
     </div>
   );
 }

@@ -1,23 +1,50 @@
 "use client";
 
-import { ArrowLeft, ShieldCheck } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
+import { ArrowLeft, LogIn, ShieldCheck, UserPlus } from "lucide-react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
+import { SPRING_TRANSITION } from "@/components/motion/Primitives";
 import { useI18n } from "@/components/providers/I18nProvider";
 import { LanguageToggle } from "@/components/ui/LanguageToggle";
 import { Logo } from "@/components/ui/Logo";
+import { cn } from "@/lib/utils";
+
+type AuthMode = "signIn" | "signUp";
 
 interface AuthShellProps {
-  mode: "signIn" | "signUp";
   children: ReactNode;
 }
 
-export function AuthShell({ mode, children }: AuthShellProps) {
+export function AuthShell({ children }: AuthShellProps) {
   const { t } = useI18n();
-  const title =
-    mode === "signIn" ? t("auth.signIn.title") : t("auth.signUp.title");
-  const subtitle =
-    mode === "signIn" ? t("auth.signIn.subtitle") : t("auth.signUp.subtitle");
+  const pathname = usePathname();
+  const mode: AuthMode = pathname?.startsWith("/sign-up") ? "signUp" : "signIn";
+  const isSignUp = mode === "signUp";
+
+  const title = isSignUp ? t("auth.signUp.title") : t("auth.signIn.title");
+  const subtitle = isSignUp
+    ? t("auth.signUp.subtitle")
+    : t("auth.signIn.subtitle");
+  const eyebrow = isSignUp
+    ? t("auth.eyebrow.signUp")
+    : t("auth.eyebrow.signIn");
+
+  const modes = [
+    {
+      id: "signIn" as const,
+      href: "/sign-in",
+      label: t("auth.mode.signIn"),
+      icon: LogIn,
+    },
+    {
+      id: "signUp" as const,
+      href: "/sign-up",
+      label: t("auth.mode.signUp"),
+      icon: UserPlus,
+    },
+  ];
 
   return (
     <div className="relative flex min-h-screen flex-col overflow-hidden">
@@ -73,11 +100,75 @@ export function AuthShell({ mode, children }: AuthShellProps) {
 
           <div className="vidrio mx-auto w-full max-w-md rounded-3xl p-7 shadow-[0_24px_80px_rgba(0,0,0,0.55)] sm:p-9">
             <Logo />
-            <h1 className="mt-6 text-2xl font-semibold tracking-tight text-white">
-              {title}
-            </h1>
-            <p className="mt-1.5 text-sm text-slate-400">{subtitle}</p>
-            <div className="mt-6">{children}</div>
+
+            <nav
+              aria-label={t("auth.mode.signIn")}
+              className="mt-6 grid grid-cols-2 gap-1 rounded-2xl border border-white/10 bg-white/[0.03] p-1"
+            >
+              {modes.map((option) => {
+                const active = option.id === mode;
+                const Icon = option.icon;
+                return (
+                  <Link
+                    key={option.id}
+                    href={option.href}
+                    aria-current={active ? "page" : undefined}
+                    scroll={false}
+                    className={cn(
+                      "relative inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition-colors",
+                      active
+                        ? "text-[#0a0a0a]"
+                        : "text-slate-400 hover:text-white",
+                    )}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="auth-mode-pill"
+                        className="fondo-degradado absolute inset-0 rounded-xl shadow-[0_8px_24px_rgba(249,115,22,0.35)]"
+                        transition={SPRING_TRANSITION}
+                      />
+                    )}
+                    <span className="relative z-10 inline-flex items-center gap-1.5">
+                      <Icon className="h-3.5 w-3.5" strokeWidth={2} />
+                      {option.label}
+                    </span>
+                  </Link>
+                );
+              })}
+            </nav>
+
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={mode}
+                initial={{ opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                transition={{ duration: 0.22, ease: "easeOut" }}
+              >
+                <p
+                  className={cn(
+                    "mt-6 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-medium uppercase tracking-[0.14em]",
+                    isSignUp
+                      ? "border-emerald-400/20 bg-emerald-400/[0.08] text-emerald-200"
+                      : "border-amber-400/20 bg-amber-400/[0.08] text-amber-200",
+                  )}
+                >
+                  {isSignUp ? (
+                    <UserPlus className="h-3 w-3" strokeWidth={2} />
+                  ) : (
+                    <LogIn className="h-3 w-3" strokeWidth={2} />
+                  )}
+                  {eyebrow}
+                </p>
+                <h1 className="mt-3 text-2xl font-semibold tracking-tight text-white">
+                  {title}
+                </h1>
+                <p className="mt-1.5 text-sm leading-relaxed text-slate-400">
+                  {subtitle}
+                </p>
+                <div className="mt-6">{children}</div>
+              </motion.div>
+            </AnimatePresence>
           </div>
         </div>
       </main>

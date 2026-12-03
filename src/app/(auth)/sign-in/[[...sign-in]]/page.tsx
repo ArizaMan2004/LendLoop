@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { AuthShell } from "@/components/auth/AuthShell";
 import { LoginPanel } from "@/components/auth/LoginPanel";
 
 export const metadata: Metadata = {
@@ -8,9 +7,5 @@ export const metadata: Metadata = {
 };
 
 export default function SignInPage() {
-  return (
-    <AuthShell mode="signIn">
-      <LoginPanel />
-    </AuthShell>
-  );
+  return <LoginPanel />;
 }

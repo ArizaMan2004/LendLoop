@@ -2,7 +2,6 @@
 
 import { useAuth, useSignIn } from "@clerk/nextjs";
 import { AlertCircle, Eye, EyeOff, Loader2 } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { useI18n } from "@/components/providers/I18nProvider";
@@ -62,7 +61,8 @@ export function LoginPanel() {
         return;
       }
 
-      router.replace("/dashboard");
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- the proxy must receive Clerk's new session cookie.
+      window.location.assign("/dashboard");
     } catch (err) {
       setError(clerkErrorMessage(err, t("auth.genericError")));
     } finally {
@@ -154,16 +154,6 @@ export function LoginPanel() {
               : t("auth.checking")}
         </button>
       </form>
-
-      <p className="mt-6 text-center text-xs text-slate-500">
-        {t("auth.noAccount")}{" "}
-        <Link
-          href="/sign-up"
-          className="font-medium text-amber-300 transition-colors hover:text-amber-200"
-        >
-          {t("auth.createAccountLink")}
-        </Link>
-      </p>
     </div>
   );
 }

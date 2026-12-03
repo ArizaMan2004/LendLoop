@@ -13,7 +13,7 @@ This repository was built as the Fluence International full-stack take-home assi
 | Requirement | Where it lives |
 | :--- | :--- |
 | Public tagline + read-only available tools (name & category only) | `src/components/landing/HeroSection.tsx` → `convex/tools.ts` `listPublicAvailable` |
-| "Sign in to lend or borrow" wired to Clerk | `src/components/landing/*`, `src/app/sign-in/[[...sign-in]]/page.tsx`, `src/proxy.ts` |
+| "Sign in to lend or borrow" wired to Clerk | `src/components/landing/*`, `src/app/(auth)/sign-in/[[...sign-in]]/page.tsx`, `src/proxy.ts` |
 | Custom, styled sign-in / sign-up screens | `src/components/auth/{AuthShell,LoginPanel,RegisterPanel}.tsx` |
 | List a tool (name, category, condition, description) | `convex/tools.ts` `create`, `src/components/dashboard/CreateToolModal.tsx` |
 | Edit / delete only your own listings | `convex/tools.ts` `update` / `remove`, `convex/lib/rbac.ts`, `src/components/dashboard/ListingCard.tsx` |
@@ -57,10 +57,10 @@ Browser (Next.js App Router + Clerk)
 
 ### Key Directories & Files
 
-- `src/app/` — App Router routes: public landing (`/`), protected workspace (`/dashboard`), custom auth pages (`/sign-in`, `/sign-up`), global styles and root layout.
+- `src/app/` — App Router routes: public landing (`/`), protected workspace (`/dashboard`), and a `(auth)` route group with `/sign-in` and `/sign-up` sharing one persistent, animated shell.
 - `src/components/landing/` — Obsidian Glassmorphism landing sections (header, hero + live board, capability strip, "why it exists", accordion "how it works", build decisions, desktop/phone showcase, FAQ, footer).
 - `src/components/dashboard/` — Workspace UI: stats strip, animated tabs, catalog/listings/requests/incoming/admin, create and borrow modals.
-- `src/components/auth/` — `AuthShell` plus custom `LoginPanel` / `RegisterPanel` built on Clerk's Signal-based hooks (email-code verification, resend, password visibility, inline errors).
+- `src/components/auth/` — `AuthShell` plus custom `LoginPanel` / `RegisterPanel` built on Clerk's Signal-based hooks. The shell renders an animated sign-in ⇄ create-account switch (`layoutId` pill + cross-faded panel) and the register form collects first/last name, username, email, password twice (each with its own visibility toggle), then verifies the email with a resendable 6-digit code.
 - `src/components/providers/` — `ClerkProvider` dark appearance, `ConvexProviderWithClerk`, and the `I18nProvider` locale store.
 - `src/components/motion/` — Shared Framer Motion primitives (`SPRING_TRANSITION`, `GlassCard`, `SpringButton`, `GlassModal`, `SegmentedTabs`).
 - `src/components/ui/` — `Logo`, `LanguageToggle`, badges, and the `Ventana` window chrome used by the live board.
@@ -150,7 +150,7 @@ The integration is already coded (`src/proxy.ts`, `src/components/providers/Prov
 
    > The code also accepts `CLERK_JWT_ISSUER_DOMAIN` for compatibility with older Convex docs.
 
-The sign-in and sign-up pages use Clerk's Signal-based hooks directly (`useSignIn`, `useSignUp`), so no prebuilt component is mounted. The register panel collects email, **username** and password (this Clerk instance requires a username), then verifies the email with a 6-digit code and supports resending it.
+The sign-in and sign-up pages use Clerk's Signal-based hooks directly (`useSignIn`, `useSignUp`), so no prebuilt component is mounted. Both pages live under the `(auth)` route group and share `AuthShell`, which keeps the animated mode switch mounted while the URL changes. The register form collects first name, last name, **username** (this Clerk instance requires one), email, password and password confirmation — with a live match indicator and independent show/hide toggles — then verifies the email with a 6-digit code and supports resending it.
 
 > **Creating test accounts without an inbox:** use a Clerk test email such as `you+clerk_test@example.com` and the fixed code `424242`. Regular addresses receive a real verification email.
 
@@ -233,7 +233,8 @@ npm run build
 - [x] `npm test` — RBAC and HMAC/security unit tests pass.
 - [x] `npm run lint` and `npm run build` — no errors.
 - [x] Public page shows the tagline and only tool name + category (no owner data).
-- [x] "Sign in to lend or borrow" opens the styled `/sign-in` page; "Create an account" opens `/sign-up`.
+- [x] "Sign in to lend or borrow" opens the styled `/sign-in` page; "Create an account" opens `/sign-up`, and the animated switch between both modes is visible and keyboard-accessible.
+- [x] Register form requires first/last name, username, email, password + confirmation, validates the match, and lets you reveal either password.
 - [x] A signed-in user can list a tool and see it in "My listings" and the catalog.
 - [x] A second user can request a tool for a date range; the owner sees it under "Incoming requests".
 - [x] The owner can approve then mark an approved loan as returned; the tool becomes available again.
