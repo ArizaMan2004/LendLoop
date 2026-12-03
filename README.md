@@ -1,10 +1,10 @@
-# LendLoop — Neighborhood Tool-Lending Board
+# LendLoop — Neighborhood Tool Library
 
 > *"Borrow what you need. Lend what you don't."*
 
-**LendLoop** is a full-stack neighborhood tool-lending application built with **Next.js (App Router)**, **TypeScript**, **Clerk**, **Convex**, and **n8n** workflow automation.
+**LendLoop** is a full-stack neighborhood tool-lending board built with **Next.js (App Router)**, **TypeScript**, **Clerk**, **Convex**, and **n8n** workflow automation. Neighbors publish the tools they don't use, request exact date ranges, approve or decline their own requests, and a signed n8n pipeline handles notifications and overdue reminders without exposing personal data.
 
-This repository was built as the Fluence International full-stack take-home assignment.
+This repository was built as the Fluence International full-stack take-home assignment. It ships an English/Spanish interface and an "Obsidian Glassmorphism" dark visual system.
 
 ---
 
@@ -12,23 +12,24 @@ This repository was built as the Fluence International full-stack take-home assi
 
 | Requirement | Where it lives |
 | :--- | :--- |
-| Public tagline + read-only available tools (name & category only) | `components/PublicLanding.tsx`, `convex/tools.ts` → `listPublicAvailable` |
-| “Sign in to lend or borrow” wired to Clerk | `components/PublicLanding.tsx` (`SignInButton` / `SignUpButton`), `proxy.ts`, `components/Providers.tsx` |
-| List a tool (name, category, condition, description) | `convex/tools.ts` → `create`, `components/ToolFormModal.tsx` |
-| Edit / delete only your own listings | `convex/tools.ts` → `update` / `remove`, `convex/lib/rbac.ts` |
-| Request a tool for a date range | `convex/loans.ts` → `requestBorrow`, `components/BorrowModal.tsx` |
-| Approve / decline requests on your own tools | `convex/loans.ts` → `respondToRequest`, `canRespondToLoan` |
-| Mark an approved loan as returned | `convex/loans.ts` → `markReturned`, `canMarkLoanReturned` |
-| All tools with availability + category filter | `convex/tools.ts` → `listCatalog`, `components/LendLoopApp.tsx` |
-| “My listings”, “My requests”, “Incoming requests” views | `components/LendLoopApp.tsx`, `tools.listMine`, `loans.listMyRequests`, `loans.listIncomingRequests` |
-| Admin: remove any listing, view all loans, mark Trusted Lender | `canRemoveTool`, `loans.listAllForAdmin`, `users.setTrustedLender` |
+| Public tagline + read-only available tools (name & category only) | `src/components/landing/HeroSection.tsx` → `convex/tools.ts` `listPublicAvailable` |
+| "Sign in to lend or borrow" wired to Clerk | `src/components/landing/*`, `src/app/sign-in/[[...sign-in]]/page.tsx`, `src/proxy.ts` |
+| Custom, styled sign-in / sign-up screens | `src/components/auth/{AuthShell,LoginPanel,RegisterPanel}.tsx` |
+| List a tool (name, category, condition, description) | `convex/tools.ts` `create`, `src/components/dashboard/CreateToolModal.tsx` |
+| Edit / delete only your own listings | `convex/tools.ts` `update` / `remove`, `convex/lib/rbac.ts`, `src/components/dashboard/ListingCard.tsx` |
+| Request a tool for a date range | `convex/loans.ts` `requestBorrow`, `src/components/dashboard/BorrowRequestModal.tsx` |
+| Approve / decline requests on your own tools | `convex/loans.ts` `respondToRequest`, `canRespondToLoan`, `src/components/dashboard/RequestCard.tsx` |
+| Mark an approved loan as returned | `convex/loans.ts` `markReturned`, `canMarkLoanReturned` |
+| All tools with availability + category filter | `convex/tools.ts` `listCatalog`, `src/components/dashboard/DashboardView.tsx` |
+| "My listings", "My requests", "Incoming requests" views | `DashboardView` tabs, `tools.listMine`, `loans.listMyRequests`, `loans.listIncomingRequests` |
+| Admin: remove any listing, view all loans, mark Trusted Lender | `canRemoveTool`, `loans.listAllForAdmin`, `users.setTrustedLender`, `src/components/dashboard/AdminPanel.tsx` |
 | RBAC enforced inside Convex (not only UI) | `convex/lib/auth.ts`, `convex/lib/rbac.ts` |
 | Request/status notification workflow | `n8n/workflows/01-request-notification.json`, `convex/notifications.ts` |
 | Daily overdue reminders + write-back | `n8n/workflows/02-overdue-reminders.json`, `convex/http.ts` |
 | Signed webhooks in both directions | `convex/lib/security.ts` (HMAC-SHA256, replay window, constant-time compare) |
 | Idempotent reminder write-backs | `buildReminderIdempotencyKey`, `recordAutomationResultInternal`, `automationLogs.by_idempotency_key` |
 | Retries + visible failures | `retryOnFail` / `maxTries` on n8n HTTP nodes, `03-error-handler.json` |
-| Bonus: recent automation activity per loan | `lastAutomationSummary` / `lastAutomationAt` surfaced in the loan views |
+| Bonus: recent automation activity per loan | `lastAutomationSummary` / `lastAutomationAt` surfaced in `RequestCard` |
 | Deliverables: repo, exported workflows, docker-compose, README | This repository |
 
 ---
@@ -36,30 +37,51 @@ This repository was built as the Fluence International full-stack take-home assi
 ## Architecture Overview
 
 ```
-Browser (Next.js App Router + Clerk Auth)
+Browser (Next.js App Router + Clerk)
    │
-   ├── Public view (unauthenticated) ──▶ Convex `tools:listPublicAvailable` (name + category only)
-   ├── Authenticated UI ───────────────▶ Convex queries & mutations (server-enforced RBAC)
+   ├─ Public landing  ──────► Convex `tools:listPublicAvailable` (name + category only)
    │
-   └── Convex `notifications:dispatchLoanEvent` (internalAction)
-          │  HMAC-SHA256 signed + minimized payload
-          ▼
-       n8n Workflow 01 (Request & Status Notifications)
-          │
-       n8n Workflow 02 (Daily Overdue Reminders)
-          ├── GET  /api/n8n/overdue-loans  (HMAC-signed)
-          └── POST /api/n8n/reminder-status (HMAC-signed + idempotent write-back)
-       n8n Workflow 03 (Error Handler ──▶ Ops Alert Webhook)
+   └─ /dashboard (protected by src/proxy.ts)
+        └─ Authenticated workspace ──► Convex queries & mutations (server-enforced RBAC)
+              │
+              └─ Convex `notifications:dispatchLoanEvent` (internalAction)
+                     │  HMAC-SHA256 signed + minimized payload
+                     ▼
+                  n8n Workflow 01 (Request & Status Notifications)
+                     │
+                  n8n Workflow 02 (Daily Overdue Reminders)
+                     ├─ GET  /api/n8n/overdue-loans   (HMAC-signed)
+                     └─ POST /api/n8n/reminder-status (HMAC-signed + idempotent write-back)
+                  n8n Workflow 03 (Error Handler → Ops Alert Webhook)
 ```
 
 ### Key Directories & Files
-- `app/` & `components/` — Next.js App Router UI, Clerk `<Show>` gates, public read-only board, and authenticated tabs (`All tools`, `My listings`, `My requests`, `Incoming requests`, `Admin`).
+
+- `src/app/` — App Router routes: public landing (`/`), protected workspace (`/dashboard`), custom auth pages (`/sign-in`, `/sign-up`), global styles and root layout.
+- `src/components/landing/` — Obsidian Glassmorphism landing sections (header, hero + live board, capability strip, "why it exists", accordion "how it works", build decisions, desktop/phone showcase, FAQ, footer).
+- `src/components/dashboard/` — Workspace UI: stats strip, animated tabs, catalog/listings/requests/incoming/admin, create and borrow modals.
+- `src/components/auth/` — `AuthShell` plus custom `LoginPanel` / `RegisterPanel` built on Clerk's Signal-based hooks (email-code verification, resend, password visibility, inline errors).
+- `src/components/providers/` — `ClerkProvider` dark appearance, `ConvexProviderWithClerk`, and the `I18nProvider` locale store.
+- `src/components/motion/` — Shared Framer Motion primitives (`SPRING_TRANSITION`, `GlassCard`, `SpringButton`, `GlassModal`, `SegmentedTabs`).
+- `src/components/ui/` — `Logo`, `LanguageToggle`, badges, and the `Ventana` window chrome used by the live board.
+- `src/lib/` — Typed EN/ES dictionaries, formatting helpers, shared types, and class-name utilities.
 - `convex/schema.ts` — Tables for `users`, `tools`, `loans`, and `automationLogs` with targeted indexes.
 - `convex/lib/rbac.ts` — Pure RBAC policy predicates enforced inside Convex functions (`tools.ts`, `loans.ts`, `users.ts`).
 - `convex/lib/security.ts` — Web Crypto HMAC-SHA256 signing, replay-window verification, constant-time comparison, data-minimized payload builder, and deterministic idempotency keys.
 - `convex/http.ts` — Authenticated HTTP actions for n8n (`/api/n8n/overdue-loans` and `/api/n8n/reminder-status`).
-- `n8n/workflows/` — Exported n8n workflow JSON files (`01-request-notification.json`, `02-overdue-reminders.json`, `03-error-handler.json`) with zero hardcoded secrets.
-- `docker-compose.yml` — Self-hosted n8n container setup reading secrets from environment variables.
+- `n8n/workflows/` — Exported n8n workflow JSON (`01-request-notification.json`, `02-overdue-reminders.json`, `03-error-handler.json`) with zero hardcoded secrets.
+- `tests/` — Vitest unit suites for RBAC predicates and HMAC/security helpers.
+
+---
+
+## Design System
+
+The UI follows the "Obsidian Glassmorphism" annex: a near-black canvas (`#07080b`), amber/orange accents (`#f97316`, `#fbbf24`), emerald success states (`#10b981`), frosted glass surfaces, and soft radial glows.
+
+- **Tokens & utilities** — `src/app/globals.css` defines Tailwind v4 utilities: `.fondo-portada`, `.vidrio`, `.vidrio-vivo`, `.ventana`, `.fondo-degradado`, `.texto-degradado`.
+- **Motion** — `whileInView` reveals (once), `AnimatePresence` height accordions, `layoutId` for the active tab and language pill, hover lift `y: -3, scale: 1.01`, tap `scale: 0.97`, and a shared spring (`stiffness: 380`, `damping: 30`, `mass: 0.8`).
+- **Reduced motion** — `MotionConfig reducedMotion="user"` is applied at the provider level, so all animations respect the OS preference.
+- **Internationalization** — `src/lib/i18n/dictionaries.ts` holds typed EN/ES dictionaries. `I18nProvider` defaults to English on the server, restores the saved locale from `localStorage` (`lendloop-locale`), and otherwise detects Spanish from the browser after hydration. `LanguageToggle` switches instantly without a reload.
 
 ---
 
@@ -75,6 +97,10 @@ cp .env.example .env.local
 | :--- | :--- | :--- |
 | `NEXT_PUBLIC_CONVEX_URL` | Next.js | Convex deployment URL (written by `npx convex dev`) |
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Next.js | Clerk publishable key |
+| `NEXT_PUBLIC_CLERK_SIGN_IN_URL` | Next.js | `/sign-in` — required so Clerk sends users to the styled page |
+| `NEXT_PUBLIC_CLERK_SIGN_UP_URL` | Next.js | `/sign-up` — required so Clerk sends users to the styled page |
+| `NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL` | Next.js | `/dashboard` after sign-in |
+| `NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL` | Next.js | `/dashboard` after sign-up |
 | `CLERK_SECRET_KEY` | Next.js server | Clerk secret key (never expose to the client) |
 | `CLERK_FRONTEND_API_URL` | Convex Env | Clerk Frontend API URL from the Convex integration (the JWT `iss`) |
 | `CLERK_JWT_ISSUER_DOMAIN` | Convex Env | Legacy alias for `CLERK_FRONTEND_API_URL`; both are accepted |
@@ -91,12 +117,16 @@ cp .env.example .env.local
 ## Local Setup
 
 ### 1. Install dependencies
+
 ```bash
 npm install
 ```
 
+Requires Node.js 20+.
+
 ### 2. Configure Clerk
-The Clerk integration is already coded (`proxy.ts`, `ClerkProvider`, `<Show>`, `SignInButton`, `UserButton`, `convex/auth.config.ts`). You only need to connect it to your Clerk application:
+
+The integration is already coded (`src/proxy.ts`, `src/components/providers/Providers.tsx`, `convex/auth.config.ts`, and the custom auth panels). You only need to connect it to your Clerk application:
 
 1. Open the Clerk Dashboard for the application you want to use.
 2. Go to **Developers → API keys** and copy:
@@ -114,13 +144,18 @@ The Clerk integration is already coded (`proxy.ts`, `ClerkProvider`, `<Show>`, `
    }
    ```
 
-   `aud: "convex"` is required by Convex. `email` and `name`/`nickname` are used by `users.syncCurrentUser`; without them every user appears as “Neighbor” and `ADMIN_EMAILS` cannot match.
+   `aud: "convex"` is required by Convex. `email` and `name`/`nickname` are used by `users.syncCurrentUser`; without them every user appears as "Neighbor" and `ADMIN_EMAILS` cannot match.
 
 5. Copy the **Frontend API URL**; you will set it on the Convex deployment in the next section.
 
    > The code also accepts `CLERK_JWT_ISSUER_DOMAIN` for compatibility with older Convex docs.
 
+The sign-in and sign-up pages use Clerk's Signal-based hooks directly (`useSignIn`, `useSignUp`), so no prebuilt component is mounted. The register panel collects email, **username** and password (this Clerk instance requires a username), then verifies the email with a 6-digit code and supports resending it.
+
+> **Creating test accounts without an inbox:** use a Clerk test email such as `you+clerk_test@example.com` and the fixed code `424242`. Regular addresses receive a real verification email.
+
 ### 3. Configure Convex
+
 1. Start Convex and link your project (this writes `NEXT_PUBLIC_CONVEX_URL` to `.env.local`):
 
    ```bash
@@ -185,8 +220,8 @@ Then:
 ### 5. Run Next.js & Tests
 
 ```bash
-npm run dev
-npm test
+npm run dev     # http://localhost:3000
+npm test        # RBAC + HMAC/security unit suites
 npm run lint
 npm run build
 ```
@@ -195,20 +230,23 @@ npm run build
 
 ## Verification Checklist
 
-- [ ] `npm test` — RBAC and HMAC/security unit tests pass.
-- [ ] `npm run lint` and `npm run build` — no errors.
-- [ ] Public page shows the tagline and only tool name + category (no owner data).
-- [ ] “Sign in to lend or borrow” opens the Clerk modal; “Create an account” opens sign-up.
-- [ ] A signed-in user can list, edit, and delete only their own tools.
-- [ ] A second user can request a tool for a date range; the owner can approve/decline.
-- [ ] The owner can mark an approved loan as returned, which makes the tool available again.
-- [ ] The catalog shows availability and filters by category.
-- [ ] Admin (email in `ADMIN_EMAILS`) sees the Admin tab, all loans, can remove any listing, and can toggle Trusted Lender.
+- [x] `npm test` — RBAC and HMAC/security unit tests pass.
+- [x] `npm run lint` and `npm run build` — no errors.
+- [x] Public page shows the tagline and only tool name + category (no owner data).
+- [x] "Sign in to lend or borrow" opens the styled `/sign-in` page; "Create an account" opens `/sign-up`.
+- [x] A signed-in user can list a tool and see it in "My listings" and the catalog.
+- [x] A second user can request a tool for a date range; the owner sees it under "Incoming requests".
+- [x] The owner can approve then mark an approved loan as returned; the tool becomes available again.
+- [x] The catalog shows availability and filters by category, with client-side search.
+- [x] Admin (email in `ADMIN_EMAILS`) sees the Admin tab, all loans, can remove another user's listing, and can toggle Trusted Lender.
+- [x] EN/ES switch updates the landing, auth and dashboard copy and persists across reloads.
 - [ ] n8n Workflow 01 runs on a request/status change and the execution shows a valid signature.
 - [ ] n8n Workflow 02 fetches overdue loans, sends reminders, and writes back `sent` status.
 - [ ] Re-running Workflow 02 on the same day does not create duplicate reminder logs (idempotency key `overdue:<loanId>:<YYYY-MM-DD>`).
 - [ ] A forced n8n failure triggers Workflow 03 and posts to `N8N_ALERT_WEBHOOK_URL`.
 - [ ] An invalid HMAC signature returns `401` from `/api/n8n/overdue-loans`.
+
+The n8n items are left unchecked because this environment had no Docker daemon, so the workflows could not be executed here. Their JSON is validated and imports cleanly; the HMAC round-trip is covered by unit tests.
 
 ---
 
@@ -220,12 +258,13 @@ npm run build
    - `admin`: assigned strictly server-side (`ADMIN_EMAILS` or `internalMutation`), can view all loans, remove any non-active listing, and toggle `Trusted Lender` badges.
    - Return confirmation is restricted to the tool owner (`lenderId`) so borrowers cannot unilaterally close an active loan.
 3. **Bidirectional HMAC-SHA256 & Replay Protection (`convex/lib/security.ts`):**
-   - Outbound webhooks (`Convex -> n8n`) and inbound callbacks (`n8n -> Convex HTTP`) sign `${timestamp}.${body}` using HMAC-SHA256 (`X-LendLoop-Signature` + `X-LendLoop-Timestamp`).
-   - Receivers enforce a ±5 minute replay window and constant-time comparison (`timingSafeEqualHex`).
-4. **Payload Data Minimization:** Notification payloads carry only `{ eventId, eventType, loanId, toolName, status, startDate, endDate, recipientName, recipientUserId }`—omitting emails, addresses, and database internals.
+   - Outbound webhooks (`Convex → n8n`) and inbound callbacks (`n8n → Convex HTTP`) sign `${timestamp}.${body}` using HMAC-SHA256 (`X-LendLoop-Signature` + `X-LendLoop-Timestamp`).
+   - Receivers enforce a 5-minute replay window and constant-time comparison (`timingSafeEqualHex`).
+4. **Payload Data Minimization:** Notification payloads carry only `{ eventId, eventType, loanId, toolName, status, startDate, endDate, recipientName, recipientUserId }` — omitting emails, addresses, and database internals.
 5. **Idempotent Write-Backs:** Daily overdue reminders compute a deterministic `reminderKey` (`overdue:<loanId>:<YYYY-MM-DD>`). Convex checks `automationLogs` by `by_idempotency_key`; retries return `200 OK { deduplicated: true }` without creating duplicate reminder logs or overwriting history.
-6. **Zero Silent Failures:** Outbound and HTTP nodes in n8n enable exponential/timed retries (`maxTries: 3`), and Workflows `01` & `02` attach `03-error-handler.json` (`Error Trigger`) to forward sanitized failure alerts to `N8N_ALERT_WEBHOOK_URL`.
+6. **Zero Silent Failures:** Outbound and HTTP nodes in n8n enable retries (`maxTries: 3`), and Workflows `01` & `02` attach `03-error-handler.json` (`Error Trigger`) to forward sanitized failure alerts to `N8N_ALERT_WEBHOOK_URL`.
 7. **Least-Privilege n8n Modules:** The container only enables the Node `crypto` builtin (`NODE_FUNCTION_ALLOW_BUILTIN=crypto`) instead of allowing all modules, and env access is explicitly enabled for the workflow expressions (`N8N_BLOCK_ENV_ACCESS_IN_NODE=false`).
+8. **Secrets Stay Out of Git:** `.env*` files are ignored except `.env.example`; workflow JSON references only `$env.*`, and the repo contains no hardcoded keys.
 
 ---
 
@@ -235,5 +274,5 @@ npm run build
 2. **Per-User Notification Routing & Preferences:** Store opt-in notification channel preferences (e.g., email/Slack/SMS) securely in a separate private table and resolve delivery addresses only inside a dedicated outbound worker rather than sharing a single webhook sink.
 3. **Overlap & Conflict Protection:** Enforce date-range overlap checks across future approved bookings (supporting advance reservations rather than single-boolean `isAvailable` locking) and add rate limiting on `/api/n8n/*` HTTP endpoints.
 4. **Observability & Secret Rotation:** Support dual-key HMAC verification (`current` + `previous` secret) for zero-downtime key rotation, ship structured logs to Sentry/Datadog, and back n8n with PostgreSQL + queue mode instead of SQLite.
-5. **Managed Secrets & Hosting:** Move Clerk/Convex/n8n secrets into a managed secret store (AWS Secrets Manager, Doppler, etc.), put n8n behind HTTPS, and restrict the webhook endpoint to the Convex deployment’s egress IPs.
+5. **Managed Secrets & Hosting:** Move Clerk/Convex/n8n secrets into a managed secret store (AWS Secrets Manager, Doppler, etc.), put n8n behind HTTPS, and restrict the webhook endpoint to the Convex deployment's egress IPs.
 6. **Audit Trail:** Persist a per-event automation history (not just the latest summary) and expose it to admins with actor, timestamp, and delivery channel for every loan action.

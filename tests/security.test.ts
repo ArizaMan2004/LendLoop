@@ -6,7 +6,14 @@ import {
   timingSafeEqualHex,
   verifySignedRequest,
 } from "../convex/lib/security";
-import { formatRelativeAutomation } from "../lib/format";
+import {
+  automationSummaryLabel,
+  formatRelativeTime,
+} from "../src/lib/format";
+import {
+  DICTIONARIES,
+  type TranslationKey,
+} from "../src/lib/i18n/dictionaries";
 
 describe("HMAC signing & verification", () => {
   const secret = "test-shared-secret-32-chars-minimum";
@@ -105,10 +112,23 @@ describe("Idempotency & data minimization", () => {
   it("formats relative automation activity strings", () => {
     const now = new Date("2026-12-05T12:00:00Z").getTime();
     const twoDaysAgo = new Date("2026-12-03T12:00:00Z").getTime();
-    expect(formatRelativeAutomation("Reminder sent", twoDaysAgo, now)).toBe(
-      "Reminder sent 2 days ago",
-    );
-    expect(formatRelativeAutomation("Reminder sent", now, now)).toBe(
+    const t = (
+      key: TranslationKey,
+      vars?: Record<string, string | number>,
+    ) => {
+      const template = DICTIONARIES.en[key] ?? key;
+      return vars
+        ? template.replace(/\{(\w+)\}/g, (match, name: string) =>
+            name in vars ? String(vars[name]) : match,
+          )
+        : template;
+    };
+
+    const summary = automationSummaryLabel("Reminder sent", t);
+    expect(
+      `${summary} ${formatRelativeTime(twoDaysAgo, t, now)}`,
+    ).toBe("Reminder sent 2 days ago");
+    expect(`${summary} ${formatRelativeTime(now, t, now)}`).toBe(
       "Reminder sent today",
     );
   });

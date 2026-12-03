@@ -1,11 +1,11 @@
-import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { Geist_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import { Suspense, type ReactNode } from "react";
-import { Providers } from "@/components/Providers";
+import { Providers } from "@/components/providers/Providers";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const jakarta = Plus_Jakarta_Sans({
+  variable: "--font-plus-jakarta",
   subsets: ["latin"],
 });
 
@@ -16,21 +16,28 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "LendLoop — Neighborhood Tool Library",
-  description: "Borrow what you need. Lend what you don't.",
+  description:
+    "Borrow what you need. Lend what you don't. A privacy-first neighborhood tool library with automated reminders.",
+  applicationName: "LendLoop",
+};
+
+export const viewport: Viewport = {
+  themeColor: "#07080b",
+  colorScheme: "dark",
 };
 
 function AppLoadingShell() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-stone-50 p-6">
+    <div className="flex min-h-screen items-center justify-center px-6">
       <div className="text-center">
-        <p className="text-lg font-semibold tracking-tight text-stone-900">
+        <p className="text-lg font-semibold tracking-tight text-white">
           LendLoop
         </p>
-        <p className="mt-1 text-sm text-stone-500">
+        <p className="mt-1 text-sm text-slate-400">
           Borrow what you need. Lend what you don&apos;t.
         </p>
-        <p className="mt-6 text-xs uppercase tracking-wide text-stone-400">
-          Connecting to your neighborhood…
+        <p className="mt-6 text-[11px] uppercase tracking-[0.22em] text-slate-500">
+          Opening your neighborhood…
         </p>
       </div>
     </div>
@@ -41,7 +48,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      data-scroll-behavior="smooth"
+      className={`${jakarta.variable} ${geistMono.variable} h-full antialiased`}
     >
       {/*
         Browser extensions sometimes inject attributes into <body> before
@@ -50,8 +58,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       */}
       <body
         suppressHydrationWarning
-        className="min-h-full bg-stone-50 text-stone-900 font-sans"
+        className="min-h-full bg-[#07080b] font-sans text-slate-100"
       >
+        <div className="fondo-portada fixed inset-0 pointer-events-none" aria-hidden />
         {/*
           ConvexReactClient generates a random session id at construction time,
           which Cache Components flags during prerender. Isolating the

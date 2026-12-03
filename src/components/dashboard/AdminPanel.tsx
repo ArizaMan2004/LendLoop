@@ -1,0 +1,109 @@
+"use client";
+
+import { ShieldCheck } from "lucide-react";
+import { useI18n } from "@/components/providers/I18nProvider";
+import { Badge } from "@/components/ui/Badges";
+import { RequestCard } from "@/components/dashboard/RequestCard";
+import type { AdminUser, LoanView } from "@/lib/types";
+
+interface AdminPanelProps {
+  users: AdminUser[] | undefined;
+  loans: LoanView[] | undefined;
+  onToggleTrusted: (user: AdminUser) => void;
+}
+
+export function AdminPanel({ users, loans, onToggleTrusted }: AdminPanelProps) {
+  const { t } = useI18n();
+
+  return (
+    <div className="space-y-8">
+      <section>
+        <h2 className="text-lg font-semibold tracking-tight text-white">
+          {t("admin.title")}
+        </h2>
+        <p className="mt-1 text-xs text-slate-500">{t("admin.subtitle")}</p>
+
+        <div className="vidrio mt-4 overflow-x-auto rounded-2xl">
+          <table className="w-full min-w-[560px] text-left text-sm">
+            <thead className="border-b border-white/5 bg-white/[0.02] text-[11px] text-slate-500">
+              <tr>
+                <th className="px-4 py-3 font-medium">{t("admin.member")}</th>
+                <th className="px-4 py-3 font-medium">{t("admin.role")}</th>
+                <th className="px-4 py-3 font-medium">{t("admin.listings")}</th>
+                <th className="px-4 py-3 font-medium">{t("admin.trust")}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-white/5">
+              {(users ?? []).map((member) => (
+                <tr key={member._id} className="transition-colors hover:bg-white/[0.02]">
+                  <td className="px-4 py-3">
+                    <div className="text-[13px] font-medium text-white">
+                      {member.name}
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      {member.email}
+                    </div>
+                  </td>
+                  <td className="px-4 py-3">
+                    <Badge tone={member.role === "admin" ? "brand" : "neutral"}>
+                      {member.role === "admin"
+                        ? t("admin.roleAdmin")
+                        : t("admin.roleUser")}
+                    </Badge>
+                  </td>
+                  <td className="px-4 py-3 font-mono text-xs tabular-nums text-slate-400">
+                    {member.listingCount}
+                  </td>
+                  <td className="px-4 py-3">
+                    <button
+                      type="button"
+                      onClick={() => onToggleTrusted(member)}
+                      className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-3 py-1.5 text-[11px] font-medium transition-colors ${
+                        member.trustedLender
+                          ? "border-emerald-400/20 bg-emerald-400/10 text-emerald-300 hover:bg-emerald-400/15"
+                          : "border-white/10 bg-white/[0.04] text-slate-300 hover:bg-white/[0.08]"
+                      }`}
+                    >
+                      <ShieldCheck className="h-3 w-3" strokeWidth={1.75} />
+                      {member.trustedLender
+                        ? t("admin.trustedLender")
+                        : t("admin.markTrusted")}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section>
+        <h2 className="text-lg font-semibold tracking-tight text-white">
+          {t("admin.loansTitle")}
+        </h2>
+        <p className="mt-1 text-xs text-slate-500">
+          {t("admin.loansSubtitle")}
+        </p>
+
+        <div className="mt-4 space-y-2">
+          {loans === undefined ? (
+            [0, 1, 2].map((row) => (
+              <div
+                key={row}
+                className="h-16 animate-pulse rounded-2xl border border-white/5 bg-white/[0.03]"
+              />
+            ))
+          ) : loans.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-white/10 bg-white/[0.02] px-5 py-8 text-center text-sm text-slate-500">
+              {t("admin.loansEmpty")}
+            </div>
+          ) : (
+            loans.map((loan) => (
+              <RequestCard key={loan._id} loan={loan} mode="admin" />
+            ))
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}
