@@ -73,6 +73,9 @@ export function canChangeUserRole(
   if (actor._id === target._id) {
     return { allowed: false, reason: "You cannot change your own role." };
   }
+  if (target.deletedAt) {
+    return { allowed: false, reason: "This account was deleted." };
+  }
   if (target.role === "admin" && adminCount <= 1) {
     return { allowed: false, reason: "At least one admin must remain." };
   }
@@ -89,6 +92,9 @@ export function canDisableUser(
   }
   if (actor._id === target._id) {
     return { allowed: false, reason: "You cannot disable your own account." };
+  }
+  if (target.deletedAt) {
+    return { allowed: false, reason: "This account was deleted." };
   }
   if (target.role === "admin" && adminCount <= 1) {
     return { allowed: false, reason: "At least one admin must remain." };

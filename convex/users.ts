@@ -140,6 +140,9 @@ export const setTrustedLender = mutation({
     if (!target) {
       throw new ConvexError("User not found.");
     }
+    if (target.deletedAt) {
+      throw new ConvexError("This account was deleted.");
+    }
     await ctx.db.patch(args.userId, { trustedLender: args.trustedLender });
     return { ok: true };
   },
@@ -166,6 +169,9 @@ export const setUserRole = mutation({
     }
     if (target.role === args.role) {
       return { ok: true, role: target.role };
+    }
+    if (target.deletedAt) {
+      throw new ConvexError("This account was deleted.");
     }
     if (target.disabled) {
       throw new ConvexError(
@@ -199,6 +205,9 @@ export const setUserDisabled = mutation({
     const target = await ctx.db.get(args.userId);
     if (!target) {
       throw new ConvexError("User not found.");
+    }
+    if (target.deletedAt) {
+      throw new ConvexError("This account was deleted.");
     }
 
     const now = Date.now();
@@ -443,6 +452,7 @@ export const anonymizeUserInternal = internalMutation({
     await ctx.db.patch(target._id, {
       name: "Deleted member",
       email: `deleted+${target._id}@lendloop.invalid`,
+      clerkId: "",
       role: "user",
       trustedLender: false,
       disabled: true,

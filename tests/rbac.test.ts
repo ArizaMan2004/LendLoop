@@ -64,6 +64,9 @@ describe("LendLoop RBAC policy guards", () => {
     expect(canChangeUserRole(admin, otherAdmin, 1).allowed).toBe(false);
     expect(canChangeUserRole(admin, otherAdmin, 2).allowed).toBe(true);
     expect(canChangeUserRole(admin, userA, 1).allowed).toBe(true);
+
+    const deleted = { _id: "user_deleted", role: "user" as const, deletedAt: 1 };
+    expect(canChangeUserRole(admin, deleted, 2).allowed).toBe(false);
   });
 
   it("guards disabling against self-lockout and an adminless system", () => {
@@ -74,6 +77,9 @@ describe("LendLoop RBAC policy guards", () => {
     expect(canDisableUser(admin, otherAdmin, 1).allowed).toBe(false);
     expect(canDisableUser(admin, otherAdmin, 2).allowed).toBe(true);
     expect(canDisableUser(admin, userA, 1).allowed).toBe(true);
+
+    const deleted = { _id: "user_deleted", role: "user" as const, deletedAt: 1 };
+    expect(canDisableUser(admin, deleted, 2).allowed).toBe(false);
   });
 
   it("guards deletion against self-deletion, repeat deletion and an adminless system", () => {

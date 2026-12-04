@@ -67,7 +67,7 @@ export function AdminPanel({
                         )}
                       </div>
                       <div className="truncate text-[11px] text-slate-500">
-                        {member.email}
+                        {member.deleted ? "—" : member.email}
                       </div>
                     </td>
                     <td className="px-4 py-3">

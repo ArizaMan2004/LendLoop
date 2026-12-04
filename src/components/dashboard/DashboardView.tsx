@@ -39,6 +39,26 @@ import type { CatalogTool, OwnedTool } from "@/lib/types";
 
 type DashboardTab = "catalog" | "listings" | "requests" | "incoming" | "admin";
 
+/**
+ * Convex wraps thrown ConvexError messages in a long stack string. Prefer the
+ * original payload so the UI shows the actionable sentence.
+ */
+function describeError(err: unknown, fallback: string): string {
+  if (err && typeof err === "object" && "data" in err) {
+    const data = (err as { data?: unknown }).data;
+    if (typeof data === "string" && data.trim()) {
+      return data;
+    }
+  }
+  if (err instanceof Error) {
+    const firstLine = err.message.split("\n").find((line) => line.trim());
+    if (firstLine) {
+      return firstLine;
+    }
+  }
+  return fallback;
+}
+
 export function DashboardView() {
   const { t } = useI18n();
   const { isAuthenticated } = useConvexAuth();
@@ -71,9 +91,7 @@ export function DashboardView() {
       })
       .catch((err: unknown) => {
         if (active) {
-          setActionError(
-            err instanceof Error ? err.message : t("dash.syncError"),
-          );
+          setActionError(describeError(err, t("dash.syncError")));
         }
       });
     return () => {
@@ -117,9 +135,7 @@ export function DashboardView() {
     try {
       await action();
     } catch (err) {
-      setActionError(
-        err instanceof Error ? err.message : t("dash.actionError"),
-      );
+      setActionError(describeError(err, t("dash.actionError")));
     }
   }
 
