@@ -206,7 +206,9 @@ The following behavior was verified in a browser against a local Convex deployme
 - Deleting a test account through the admin panel: the Clerk user is revoked, the Convex row is anonymized, pending requests are declined and the member shows as "Deleted".
 - Invalid HMAC signature returns `401`; a correctly signed request returns `200`.
 
-The n8n workflows could not be executed in this environment because no Docker daemon was available. Their JSON imports cleanly, has no broken connections, no hardcoded secrets, retries on every outbound HTTP node and a linked error workflow. The HMAC endpoints themselves were exercised directly against Convex.
+The n8n workflows were also executed against the local Convex deployment with n8n 2.35.7 on Node 22. No Docker daemon was available, so n8n ran from an npm install instead of the Compose file. Workflow 01 returned `200` for a correctly signed `loan.returned` event and `401` for a bad signature and for a timestamp outside the replay window; the notification reached the sink with the minimized payload. Workflow 02 fetched the seeded overdue loan through the signed GET, sent the borrower reminder and wrote the signed status back to Convex; three consecutive runs left a single `automationLogs` row with an unchanged `createdAt`, confirming the idempotency check. The error workflow fired when that write-back failed and posted a sanitized alert with the workflow name, failing node and execution id to the alert sink. The schedule trigger was started manually in this test because waiting for 09:00 UTC was not practical.
+
+The first Workflow 02 run exposed a real bug: the write-back node used `specifyBody: "raw"`, which is not a valid option in HTTP Request v4.2, so n8n sent an empty body and Convex correctly rejected the signature. The node now uses `contentType: "raw"` with `rawContentType` and the body expression. The successful write-back and idempotency check above were repeated after that fix.
 
 ## Design notes
 
