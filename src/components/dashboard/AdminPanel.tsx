@@ -1,6 +1,6 @@
 "use client";
 
-import { Power, ShieldCheck, UserCog } from "lucide-react";
+import { Power, ShieldCheck, Trash2, UserCog } from "lucide-react";
 import { useI18n } from "@/components/providers/I18nProvider";
 import { Badge } from "@/components/ui/Badges";
 import { RequestCard } from "@/components/dashboard/RequestCard";
@@ -13,6 +13,7 @@ interface AdminPanelProps {
   onToggleTrusted: (user: AdminUser) => void;
   onToggleRole: (user: AdminUser) => void;
   onToggleDisabled: (user: AdminUser) => void;
+  onDelete: (user: AdminUser) => void;
 }
 
 const actionClass =
@@ -25,6 +26,7 @@ export function AdminPanel({
   onToggleTrusted,
   onToggleRole,
   onToggleDisabled,
+  onDelete,
 }: AdminPanelProps) {
   const { t } = useI18n();
 
@@ -78,10 +80,18 @@ export function AdminPanel({
                       </Badge>
                     </td>
                     <td className="px-4 py-3">
-                      <Badge tone={member.disabled ? "busy" : "available"}>
-                        {member.disabled
-                          ? t("admin.disabled")
-                          : t("admin.active")}
+                      <Badge
+                        tone={
+                          member.deleted || member.disabled
+                            ? "busy"
+                            : "available"
+                        }
+                      >
+                        {member.deleted
+                          ? t("admin.deleted")
+                          : member.disabled
+                            ? t("admin.disabled")
+                            : t("admin.active")}
                       </Badge>
                     </td>
                     <td className="px-4 py-3 font-mono text-xs tabular-nums text-slate-400">
@@ -89,49 +99,74 @@ export function AdminPanel({
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => onToggleTrusted(member)}
-                          className={`${actionClass} ${
-                            member.trustedLender
-                              ? "border-emerald-400/20 bg-emerald-400/10 text-emerald-300 hover:bg-emerald-400/15"
-                              : "border-white/10 bg-white/[0.04] text-slate-300 hover:bg-white/[0.08]"
-                          }`}
-                        >
-                          <ShieldCheck className="h-3 w-3" strokeWidth={1.75} />
-                          {member.trustedLender
-                            ? t("admin.trustedLender")
-                            : t("admin.markTrusted")}
-                        </button>
-                        {!isSelf && (
+                        {member.deleted ? (
+                          <span className="text-[11px] text-slate-500">
+                            {t("admin.deleted")}
+                          </span>
+                        ) : (
                           <>
                             <button
                               type="button"
-                              onClick={() => onToggleRole(member)}
-                              className={`${actionClass} border-sky-400/20 bg-sky-400/10 text-sky-300 hover:bg-sky-400/15`}
+                              onClick={() => onToggleTrusted(member)}
+                              className={`${actionClass} ${
+                                member.trustedLender
+                                  ? "border-emerald-400/20 bg-emerald-400/10 text-emerald-300 hover:bg-emerald-400/15"
+                                  : "border-white/10 bg-white/[0.04] text-slate-300 hover:bg-white/[0.08]"
+                              }`}
                             >
-                              <UserCog
+                              <ShieldCheck
                                 className="h-3 w-3"
                                 strokeWidth={1.75}
                               />
-                              {member.role === "admin"
-                                ? t("admin.demote")
-                                : t("admin.makeAdmin")}
+                              {member.trustedLender
+                                ? t("admin.trustedLender")
+                                : t("admin.markTrusted")}
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => onToggleDisabled(member)}
-                              className={`${actionClass} ${
-                                member.disabled
-                                  ? "border-emerald-400/20 bg-emerald-400/10 text-emerald-300 hover:bg-emerald-400/15"
-                                  : "border-rose-400/20 bg-rose-400/10 text-rose-300 hover:bg-rose-400/15"
-                              }`}
-                            >
-                              <Power className="h-3 w-3" strokeWidth={1.75} />
-                              {member.disabled
-                                ? t("admin.enable")
-                                : t("admin.disable")}
-                            </button>
+                            {!isSelf && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => onToggleRole(member)}
+                                  className={`${actionClass} border-sky-400/20 bg-sky-400/10 text-sky-300 hover:bg-sky-400/15`}
+                                >
+                                  <UserCog
+                                    className="h-3 w-3"
+                                    strokeWidth={1.75}
+                                  />
+                                  {member.role === "admin"
+                                    ? t("admin.demote")
+                                    : t("admin.makeAdmin")}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => onToggleDisabled(member)}
+                                  className={`${actionClass} ${
+                                    member.disabled
+                                      ? "border-emerald-400/20 bg-emerald-400/10 text-emerald-300 hover:bg-emerald-400/15"
+                                      : "border-rose-400/20 bg-rose-400/10 text-rose-300 hover:bg-rose-400/15"
+                                  }`}
+                                >
+                                  <Power
+                                    className="h-3 w-3"
+                                    strokeWidth={1.75}
+                                  />
+                                  {member.disabled
+                                    ? t("admin.enable")
+                                    : t("admin.disable")}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => onDelete(member)}
+                                  className={`${actionClass} border-rose-400/30 bg-rose-500/10 text-rose-200 hover:bg-rose-500/20`}
+                                >
+                                  <Trash2
+                                    className="h-3 w-3"
+                                    strokeWidth={1.75}
+                                  />
+                                  {t("admin.delete")}
+                                </button>
+                              </>
+                            )}
                           </>
                         )}
                       </div>

@@ -59,6 +59,7 @@ interface UserManagementTarget {
   _id: string;
   role: UserRole;
   disabled?: boolean;
+  deletedAt?: number;
 }
 
 export function canChangeUserRole(
@@ -88,6 +89,26 @@ export function canDisableUser(
   }
   if (actor._id === target._id) {
     return { allowed: false, reason: "You cannot disable your own account." };
+  }
+  if (target.role === "admin" && adminCount <= 1) {
+    return { allowed: false, reason: "At least one admin must remain." };
+  }
+  return { allowed: true };
+}
+
+export function canDeleteUser(
+  actor: ActorRef,
+  target: UserManagementTarget,
+  adminCount: number,
+): { allowed: boolean; reason?: string } {
+  if (actor.role !== "admin") {
+    return { allowed: false, reason: "Admin role required." };
+  }
+  if (actor._id === target._id) {
+    return { allowed: false, reason: "You cannot delete your own account." };
+  }
+  if (target.deletedAt) {
+    return { allowed: false, reason: "This account was already deleted." };
   }
   if (target.role === "admin" && adminCount <= 1) {
     return { allowed: false, reason: "At least one admin must remain." };

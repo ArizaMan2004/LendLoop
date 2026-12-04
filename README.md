@@ -9,7 +9,7 @@ Neighbors publish tools they are willing to lend, request a date range, and appr
 - Public landing page with the tagline, a read-only list of available tools (`name` and `category` only) and a Clerk-backed sign-in CTA.
 - Authenticated dashboard with catalog, category filter, "My listings", "My requests", "Incoming requests" and an admin view.
 - Users can create, edit and delete their own listings, request an available tool for a date range, and approve, decline or mark returned only on loans tied to their own tools.
-- Admins can remove any listing, inspect all loans, toggle the Trusted Lender badge, promote or demote members, and disable or re-enable accounts.
+- Admins can remove any listing, inspect all loans, toggle the Trusted Lender badge, promote or demote members, disable or re-enable accounts, and delete accounts after anonymizing their history.
 - Clerk handles authentication. Convex verifies the Clerk JWT and enforces ownership and role checks server-side.
 - Three exported n8n workflows: request/status notifications, daily overdue reminders, and a dedicated error workflow.
 - English/Spanish UI. The locale is stored in `localStorage`; the server renders English first.
@@ -100,9 +100,11 @@ npx convex env set CLERK_FRONTEND_API_URL "https://your-instance.clerk.accounts.
 npx convex env set N8N_WEBHOOK_SECRET "your-32-byte-random-secret"
 npx convex env set N8N_REQUEST_WEBHOOK_URL "https://your-public-n8n-host/webhook/lendloop-loan-events"
 npx convex env set ADMIN_EMAILS "you@example.com"
+# Same value as the Next.js CLERK_SECRET_KEY; used only by admin account deletion.
+npx convex env set CLERK_SECRET_KEY "sk_test_your_key"
 ```
 
-`N8N_REQUEST_WEBHOOK_URL` must be reachable from Convex. A local n8n instance needs a tunnel (`cloudflared tunnel --url http://localhost:5678` or `ngrok http 5678`) because Convex runs in the cloud.
+`N8N_REQUEST_WEBHOOK_URL` must be reachable from Convex. A local n8n instance needs a tunnel (`cloudflared tunnel --url http://localhost:5678` or `ngrok http 5678`) because Convex runs in the cloud. `CLERK_SECRET_KEY` on Convex is optional unless an admin deletes an account; the action fails closed with a clear error when it is missing.
 
 Optional seed data and admin promotion:
 
@@ -148,7 +150,7 @@ npm run build
 | `NEXT_PUBLIC_CLERK_SIGN_UP_URL` | Next.js | `/sign-up`; routes Clerk to the styled sign-up page. |
 | `NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL` | Next.js | `/dashboard` after sign-in. |
 | `NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL` | Next.js | `/dashboard` after sign-up. |
-| `CLERK_SECRET_KEY` | Next.js server | Clerk secret key. Keep it out of the client bundle. |
+| `CLERK_SECRET_KEY` | Next.js server and Convex | Clerk secret key. Next.js uses it for Clerk; Convex uses it only for admin account deletion. Keep it out of the client bundle. |
 | `CLERK_FRONTEND_API_URL` | Convex | Clerk Frontend API URL used as the JWT issuer. |
 | `CLERK_JWT_ISSUER_DOMAIN` | Convex | Legacy alias for `CLERK_FRONTEND_API_URL`. |
 | `ADMIN_EMAILS` | Convex | Comma-separated allowlist of admin emails. |
@@ -162,18 +164,19 @@ npm run build
 ## Security and data-minimization decisions
 
 1. **Public projection.** `tools.listPublicAvailable` returns only `{ _id, name, category }` for available tools. Owner ids, names, descriptions and loan history never leave Convex on the public query.
-2. **Server-enforced RBAC.** Every authenticated query and mutation calls `getAuthenticatedUser` or `requireUser`; admin-only functions call `requireAdmin`. Ownership checks use the authenticated Convex user record, not client-supplied ids or role flags. `canEditTool`, `canRemoveTool`, `canRequestBorrow`, `canRespondToLoan`, `canChangeUserRole` and `canDisableUser` live in `convex/lib/rbac.ts` and are unit tested. `ADMIN_EMAILS` grants the admin role on sync. An admin granted by `ADMIN_EMAILS` cannot be demoted from the UI; remove the address from the variable instead. Admins granted manually can be demoted from the admin panel or with `npx convex run users:promoteToAdmin '{"email":"...","role":"user"}'`.
-3. **Account moderation guardrails.** Disabling an account blocks every authenticated function through `requireUser`, marks the member's listings unavailable and declines their pending requests. It is rejected while the member has an approved loan, so no loan is left without a lender who can close it. Admins cannot demote or disable themselves, and the last remaining admin cannot be demoted or disabled. Re-enabling an account restores its listings but never restores declined requests.
-4. **Admin override.** Admins can remove any listing, including one with an approved loan. The loan row stays in place and renders as "Removed tool" so the lender can still close it; the overdue query skips loans whose tool no longer exists. Owners cannot delete a listing while an approved loan is active.
-5. **Input validation.** Tool names and descriptions are trimmed and length-checked. Borrow dates must be valid `YYYY-MM-DD` calendar dates and `endDate` must be strictly later than `startDate`. A user cannot borrow their own tool, a tool that is already on loan, or create a second pending request for the same tool.
-6. **Bidirectional HMAC-SHA256.** Convex signs outbound payloads as `${timestamp}.${body}`. n8n signs its overdue query as `${timestamp}.GET./api/n8n/overdue-loans` and its write-back as `${timestamp}.${rawBody}`. Both sides send `X-LendLoop-Timestamp` and `X-LendLoop-Signature: sha256=<hex>`.
-7. **Replay protection.** Receivers reject timestamps outside a 5-minute window and compare signatures with a constant-time hex comparison. A missing `N8N_WEBHOOK_SECRET` fails closed: the HTTP actions return `500`, and `verifySignedRequest` rejects the request.
-8. **Payload minimization.** The notification payload carries `eventId`, `eventType`, `loanId`, `toolName`, `status`, `startDate`, `endDate` and `recipientName`. It does not include email addresses, postal addresses, Clerk ids or the internal Convex user id.
-9. **Idempotent write-backs.** Overdue reminders use `overdue:<loanId>:<YYYY-MM-DD>` as the idempotency key. `recordAutomationResultInternal` checks `automationLogs.by_idempotency_key`; a retry of an already-sent reminder returns `{ deduplicated: true }` and does not create another row.
-10. **Visible failures.** HTTP nodes in n8n set `retryOnFail` with `maxTries: 3`. Workflows 01 and 02 attach the dedicated error workflow, which forwards a sanitized alert to `N8N_ALERT_WEBHOOK_URL`.
-11. **Secret handling.** `.env*` files are ignored except `.env.example`. Workflow JSON references only `$env.*` values. There are no hardcoded keys, fallback secrets or deployment-specific URLs in the repository.
-12. **Least-privilege n8n modules.** The container enables only the Node `crypto` builtin instead of all builtins.
-13. **Automation activity.** Each loan stores the latest automation summary and timestamp. The UI shows entries such as "Reminder sent 2 days ago".
+2. **Server-enforced RBAC.** Every authenticated query and mutation calls `requireUser`; admin-only functions call `requireAdmin`. Ownership checks use the authenticated Convex user record, not client-supplied ids or role flags. `canEditTool`, `canRemoveTool`, `canRequestBorrow`, `canRespondToLoan`, `canChangeUserRole`, `canDisableUser` and `canDeleteUser` live in `convex/lib/rbac.ts` and are unit tested. `ADMIN_EMAILS` grants the admin role on sync. An admin granted by `ADMIN_EMAILS` cannot be demoted or deleted from the UI; remove the address from the variable instead. Admins granted manually can be demoted from the admin panel or with `npx convex run users:promoteToAdmin '{"email":"...","role":"user"}'`.
+3. **Account moderation guardrails.** Disabling an account blocks every authenticated function through `requireUser`, marks the member's listings unavailable and declines their pending requests. It is rejected while the member has an approved loan, so no loan is left without a lender who can close it. Admins cannot demote, disable or delete themselves, and the last remaining admin cannot be demoted, disabled or deleted. Re-enabling an account restores its listings but never restores declined requests.
+4. **Account deletion.** The admin action revokes the Clerk user first, then replaces the member's name and email, marks their listings as unavailable "Removed tool" rows, declines pending requests and keeps loans and automation logs for history. A Clerk `404` is treated as already deleted so seed and orphaned rows can be cleaned up. Deletion is rejected while the member has an approved loan. If Clerk deletion succeeds but anonymization fails, retrying the action is safe; if the Clerk secret is missing, the action fails before touching Convex data.
+5. **Admin override.** Admins can remove any listing, including one with an approved loan. The loan row stays in place and renders as "Removed tool" so the lender can still close it; the overdue query skips loans whose tool no longer exists. Owners cannot delete a listing while an approved loan is active.
+6. **Input validation.** Tool names and descriptions are trimmed and length-checked. Borrow dates must be valid `YYYY-MM-DD` calendar dates and `endDate` must be strictly later than `startDate`. A user cannot borrow their own tool, a tool that is already on loan, or create a second pending request for the same tool.
+7. **Bidirectional HMAC-SHA256.** Convex signs outbound payloads as `${timestamp}.${body}`. n8n signs its overdue query as `${timestamp}.GET./api/n8n/overdue-loans` and its write-back as `${timestamp}.${rawBody}`. Both sides send `X-LendLoop-Timestamp` and `X-LendLoop-Signature: sha256=<hex>`.
+8. **Replay protection.** Receivers reject timestamps outside a 5-minute window and compare signatures with a constant-time hex comparison. A missing `N8N_WEBHOOK_SECRET` fails closed: the HTTP actions return `500`, and `verifySignedRequest` rejects the request.
+9. **Payload minimization.** The notification payload carries `eventId`, `eventType`, `loanId`, `toolName`, `status`, `startDate`, `endDate` and `recipientName`. It does not include email addresses, postal addresses, Clerk ids or the internal Convex user id.
+10. **Idempotent write-backs.** Overdue reminders use `overdue:<loanId>:<YYYY-MM-DD>` as the idempotency key. `recordAutomationResultInternal` checks `automationLogs.by_idempotency_key`; a retry of an already-sent reminder returns `{ deduplicated: true }` and does not create another row.
+11. **Visible failures.** HTTP nodes in n8n set `retryOnFail` with `maxTries: 3`. Workflows 01 and 02 attach the dedicated error workflow, which forwards a sanitized alert to `N8N_ALERT_WEBHOOK_URL`.
+12. **Secret handling.** `.env*` files are ignored except `.env.example`. Workflow JSON references only `$env.*` values. There are no hardcoded keys, fallback secrets or deployment-specific URLs in the repository.
+13. **Least-privilege n8n modules.** The container enables only the Node `crypto` builtin instead of all builtins.
+14. **Automation activity.** Each loan stores the latest automation summary and timestamp. The UI shows entries such as "Reminder sent 2 days ago".
 
 ## Automation workflows
 
@@ -215,6 +218,6 @@ The UI uses a near-black canvas (`#07080b`), amber accents (`#f97316`, `#fbbf24`
 4. **Rate limiting and edge protections.** Put AWS WAF or an equivalent in front of `/api/n8n/*` and the auth routes, with per-IP and per-key limits and request size caps.
 5. **Observability.** Emit structured logs and traces to Sentry or Datadog, alert on workflow failures and HTTP error rates, and run n8n on PostgreSQL with queue mode instead of SQLite.
 6. **Reservation model.** Replace the single `isAvailable` boolean with date-range overlap checks and a calendar view so future bookings cannot collide.
-7. **Account lifecycle.** Disabling here is a soft lock inside Convex; the Clerk account still exists. Add a verified Clerk webhook for profile updates and real deletion, plus a documented retention window for loans and automation logs.
+7. **Account lifecycle.** Deletion is admin-only; add self-service deletion and a verified Clerk webhook for profile updates, plus a documented retention window for the anonymized loan and automation history.
 8. **Immutable audit trail.** Keep an append-only table for every loan and admin action with actor, timestamp, channel and result. The current `automationLogs` table stores idempotency and the latest summary, not a full history.
 9. **Integration tests.** Add contract tests that run Convex HTTP actions and the n8n workflows against a disposable stack, including replay, bad-signature and retry cases.

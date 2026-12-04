@@ -1,7 +1,7 @@
 "use client";
 
 import { UserButton } from "@clerk/nextjs";
-import { useConvexAuth, useMutation, useQuery } from "convex/react";
+import { useAction, useConvexAuth, useMutation, useQuery } from "convex/react";
 import {
   Inbox,
   LayoutGrid,
@@ -108,6 +108,7 @@ export function DashboardView() {
   const setTrustedLender = useMutation(api.users.setTrustedLender);
   const setUserRole = useMutation(api.users.setUserRole);
   const setUserDisabled = useMutation(api.users.setUserDisabled);
+  const deleteUser = useAction(api.users.deleteUser);
 
   const ready = Boolean(me);
 
@@ -550,6 +551,16 @@ export function DashboardView() {
                       }),
                     )
                   }
+                  onDelete={(member) => {
+                    if (
+                      !window.confirm(
+                        t("admin.deleteConfirm", { name: member.name }),
+                      )
+                    ) {
+                      return;
+                    }
+                    runAction(() => deleteUser({ userId: member._id }));
+                  }}
                 />
               )}
             </div>

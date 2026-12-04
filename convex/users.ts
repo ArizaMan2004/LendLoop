@@ -1,12 +1,20 @@
 import { ConvexError, v } from "convex/values";
+import { internal } from "./_generated/api";
 import {
+  action,
   internalMutation,
+  internalQuery,
   mutation,
   query,
   type MutationCtx,
+  type QueryCtx,
 } from "./_generated/server";
 import { requireAdmin, requireUser } from "./lib/auth";
-import { canChangeUserRole, canDisableUser } from "./lib/rbac";
+import {
+  canChangeUserRole,
+  canDeleteUser,
+  canDisableUser,
+} from "./lib/rbac";
 
 function parseAdminEmails(): Set<string> {
   const raw = process.env.ADMIN_EMAILS ?? "";
@@ -44,6 +52,9 @@ export const syncCurrentUser = mutation({
       .unique();
 
     if (existing) {
+      if (existing.deletedAt) {
+        throw new ConvexError("This account has been deleted.");
+      }
       if (existing.disabled) {
         throw new ConvexError(
           "This account has been disabled by an administrator.",
@@ -111,6 +122,7 @@ export const listUsersForAdmin = query({
       role: u.role,
       trustedLender: u.trustedLender,
       disabled: u.disabled ?? false,
+      deleted: Boolean(u.deletedAt),
       listingCount: listingCountByOwner.get(u._id) ?? 0,
       createdAt: u.createdAt,
     }));
@@ -133,7 +145,7 @@ export const setTrustedLender = mutation({
   },
 });
 
-async function countAdmins(ctx: MutationCtx): Promise<number> {
+async function countAdmins(ctx: QueryCtx | MutationCtx): Promise<number> {
   const admins = await ctx.db
     .query("users")
     .filter((q) => q.eq(q.field("role"), "admin"))
@@ -245,6 +257,199 @@ export const setUserDisabled = mutation({
 
     await ctx.db.patch(args.userId, { disabled: args.disabled });
     return { ok: true, disabled: args.disabled };
+  },
+});
+
+/**
+ * Internal guard used by the Clerk-backed delete action. Actions cannot read
+ * the database directly, so this query verifies the actor and target first.
+ */
+export const getUserForAdminAction = internalQuery({
+  args: {
+    actorTokenIdentifier: v.string(),
+    userId: v.id("users"),
+  },
+  handler: async (ctx, args) => {
+    const actor = await ctx.db
+      .query("users")
+      .withIndex("by_token", (q) =>
+        q.eq("tokenIdentifier", args.actorTokenIdentifier),
+      )
+      .unique();
+    if (!actor || actor.role !== "admin") {
+      throw new ConvexError("Forbidden: admin role required.");
+    }
+    if (actor.deletedAt) {
+      throw new ConvexError("This account has been deleted.");
+    }
+    if (actor.disabled) {
+      throw new ConvexError(
+        "This account has been disabled by an administrator.",
+      );
+    }
+
+    const target = await ctx.db.get(args.userId);
+    if (!target) {
+      throw new ConvexError("User not found.");
+    }
+
+    const permission = canDeleteUser(actor, target, await countAdmins(ctx));
+    if (!permission.allowed) {
+      throw new ConvexError(permission.reason ?? "Forbidden.");
+    }
+    if (parseAdminEmails().has(target.email)) {
+      throw new ConvexError(
+        "This admin is granted by ADMIN_EMAILS. Remove the address there instead.",
+      );
+    }
+
+    const [lending, borrowing] = await Promise.all([
+      ctx.db
+        .query("loans")
+        .withIndex("by_lender", (q) => q.eq("lenderId", target._id))
+        .collect(),
+      ctx.db
+        .query("loans")
+        .withIndex("by_borrower", (q) => q.eq("borrowerId", target._id))
+        .collect(),
+    ]);
+    const approved = [...lending, ...borrowing].filter(
+      (loan) => loan.status === "approved",
+    );
+    if (approved.length > 0) {
+      throw new ConvexError(
+        "Resolve this member's approved loans before deleting the account.",
+      );
+    }
+
+    return {
+      clerkId: target.clerkId,
+      name: target.name,
+    };
+  },
+});
+
+/**
+ * Deletes the Clerk identity first, then anonymizes the Convex history.
+ * Keeping the original `tokenIdentifier` lets `syncCurrentUser` block the
+ * account even if Clerk deletion is retried or the identity still exists.
+ */
+export const deleteUser = action({
+  args: {
+    userId: v.id("users"),
+  },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) {
+      throw new ConvexError("Unauthorized: please sign in.");
+    }
+
+    const target = await ctx.runQuery(internal.users.getUserForAdminAction, {
+      actorTokenIdentifier: identity.tokenIdentifier,
+      userId: args.userId,
+    });
+
+    // Trim because `echo sk_... | npx convex env set` stores a trailing newline.
+    const secret = process.env.CLERK_SECRET_KEY?.trim();
+    if (!secret) {
+      throw new ConvexError(
+        "CLERK_SECRET_KEY is not configured for the Convex deployment.",
+      );
+    }
+
+    let response: Response;
+    try {
+      response = await fetch(
+        `https://api.clerk.com/v1/users/${encodeURIComponent(target.clerkId)}`,
+        {
+          method: "DELETE",
+          headers: {
+            Authorization: `Bearer ${secret}`,
+          },
+        },
+      );
+    } catch {
+      throw new ConvexError(
+        "Clerk could not be reached to delete this account. Please retry.",
+      );
+    }
+
+    if (!response.ok && response.status !== 404) {
+      throw new ConvexError(
+        `Clerk could not delete this account (HTTP ${response.status}).`,
+      );
+    }
+
+    await ctx.runMutation(internal.users.anonymizeUserInternal, {
+      userId: args.userId,
+    });
+
+    return { ok: true };
+  },
+});
+
+export const anonymizeUserInternal = internalMutation({
+  args: {
+    userId: v.id("users"),
+  },
+  handler: async (ctx, args) => {
+    const target = await ctx.db.get(args.userId);
+    if (!target) {
+      throw new ConvexError("User not found.");
+    }
+    if (target.deletedAt) {
+      return { ok: true, alreadyDeleted: true };
+    }
+
+    const [lending, borrowing] = await Promise.all([
+      ctx.db
+        .query("loans")
+        .withIndex("by_lender", (q) => q.eq("lenderId", target._id))
+        .collect(),
+      ctx.db
+        .query("loans")
+        .withIndex("by_borrower", (q) => q.eq("borrowerId", target._id))
+        .collect(),
+    ]);
+    const approved = [...lending, ...borrowing].filter(
+      (loan) => loan.status === "approved",
+    );
+    if (approved.length > 0) {
+      throw new ConvexError(
+        "Resolve this member's approved loans before deleting the account.",
+      );
+    }
+
+    const now = Date.now();
+    for (const loan of [...lending, ...borrowing]) {
+      if (loan.status === "pending") {
+        await ctx.db.patch(loan._id, { status: "declined", updatedAt: now });
+      }
+    }
+
+    const tools = await ctx.db
+      .query("tools")
+      .withIndex("by_owner", (q) => q.eq("ownerId", target._id))
+      .collect();
+    for (const tool of tools) {
+      await ctx.db.patch(tool._id, {
+        name: "Removed tool",
+        description: "This listing was removed when the account was deleted.",
+        isAvailable: false,
+        updatedAt: now,
+      });
+    }
+
+    await ctx.db.patch(target._id, {
+      name: "Deleted member",
+      email: `deleted+${target._id}@lendloop.invalid`,
+      role: "user",
+      trustedLender: false,
+      disabled: true,
+      deletedAt: now,
+    });
+
+    return { ok: true, alreadyDeleted: false };
   },
 });
 

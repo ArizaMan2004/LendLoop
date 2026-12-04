@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   canChangeUserRole,
+  canDeleteUser,
   canDisableUser,
   canEditTool,
   canMarkLoanReturned,
@@ -73,6 +74,23 @@ describe("LendLoop RBAC policy guards", () => {
     expect(canDisableUser(admin, otherAdmin, 1).allowed).toBe(false);
     expect(canDisableUser(admin, otherAdmin, 2).allowed).toBe(true);
     expect(canDisableUser(admin, userA, 1).allowed).toBe(true);
+  });
+
+  it("guards deletion against self-deletion, repeat deletion and an adminless system", () => {
+    expect(canDeleteUser(userB, userA, 2).allowed).toBe(false);
+    expect(canDeleteUser(admin, admin, 2).allowed).toBe(false);
+
+    const alreadyDeleted = {
+      _id: "user_deleted",
+      role: "user" as const,
+      deletedAt: 1,
+    };
+    expect(canDeleteUser(admin, alreadyDeleted, 2).allowed).toBe(false);
+
+    const otherAdmin = { _id: "user_admin_2", role: "admin" as const };
+    expect(canDeleteUser(admin, otherAdmin, 1).allowed).toBe(false);
+    expect(canDeleteUser(admin, otherAdmin, 2).allowed).toBe(true);
+    expect(canDeleteUser(admin, userA, 1).allowed).toBe(true);
   });
 
   it("validates YYYY-MM-DD date ranges and requires an end after the start", () => {
